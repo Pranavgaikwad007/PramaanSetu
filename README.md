@@ -4,7 +4,18 @@
 
 PramaanSetu is a blockchain-backed medical report verification and consent-driven sharing platform. It enables verified hospitals and diagnostic laboratories to issue encrypted medical reports anchored by privacy-preserving cryptographic commitments, patients to manage and share records through explicit time-bound consent, doctors to access authorized reports, and independent verifiers to verify document integrity and issuer authenticity without exposing confidential patient information.
 
-> **Current Stage:** Phase 0 (Project Initialization & System Architecture). Full UI, database persistence, authentication, encryption workflows, and production smart contracts are planned for Phases 1–10 (see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)).
+> **Current Stage:** Phase 0, Phase 1, and Phase 1.1 completed; frontend deployed on Vercel. Backend persistence, authentication, encryption workflows, and production smart contracts are planned for Phases 2–10 (see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)).
+
+## Live Production Frontend
+
+- **Official Frontend URL:** `https://pramaansetu-frontend.vercel.app/`
+- **Backend CORS Allowlist Target (Phases 2–10):** `https://pramaansetu-frontend.vercel.app`
+- **Supabase Auth Redirect URLs Target (Phase 3):**
+  - `https://pramaansetu-frontend.vercel.app/auth/verify-email`
+  - `https://pramaansetu-frontend.vercel.app/auth/reset-password`
+- **Public Verification & Share Link Origins (Phases 6–7):**
+  - `https://pramaansetu-frontend.vercel.app/verify/<verification_id>`
+  - `https://pramaansetu-frontend.vercel.app/share/<token>`
 
 ---
 
@@ -126,3 +137,6 @@ npx.cmd --prefix blockchain hardhat run scripts/deploy-smoke.ts --network localh
 - [Design System](docs/DESIGN_SYSTEM.md)
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Phase 0 Completion Report](docs/PHASE_0_COMPLETION_REPORT.md)
+- [Phase 1 Completion Report](docs/PHASE_1_COMPLETION_REPORT.md)
+- [Phase 1.1 Completion Report](docs/PHASE_1_1_COMPLETION_REPORT.md)
+- [Vercel Deployment Report](docs/VERCEL_DEPLOYMENT_REPORT.md)

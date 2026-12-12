@@ -1,15 +1,16 @@
 # PramaanSetu — Vercel Frontend Deployment Report
 
 **Project**: PramaanSetu (*Verify • Share • Trust in Healthcare*)  
+**Official Production Frontend URL**: `https://pramaansetu-frontend.vercel.app/`  
 **Repository**: `https://github.com/Pranavgaikwad007/PramaanSetu.git`  
-**Target Branch**: `main`  
+**Target Branch**: `main` (Verified Commit: `550b67a1fdcd1cfdff08b052101ec65019b31a2b`)  
 **Report Date**: 2026-12-12  
 
 ---
 
 ## 1. Deployment Readiness Summary
 
-**Status: READY FOR VERCEL DEPLOYMENT (Frontend Preview & Public Site).**
+**Status: DEPLOYED & LIVE SMOKE TESTED ON VERCEL (`https://pramaansetu-frontend.vercel.app/`).**
 
 The `frontend/` Vite + React 19 + TypeScript application is configured for production deployment on Vercel:
 - SPA routing rewrites are configured in `frontend/vercel.json` so direct route navigation and browser refreshes across all public, auth, verification, and portal routes resolve cleanly to `/index.html`.
@@ -87,17 +88,43 @@ All automated checks passed after final code changes:
 
 ---
 
-## 5. GitHub Synchronization Status
+## 5. GitHub Synchronization & CI / Auto-Deploy Status
 
 - Local environment files (`backend/.env` and `frontend/.env.local`) verified ignored by `.gitignore` via `git check-ignore -v`.
 - Tracked and untracked repository files scanned with zero leaked secrets or credentials.
-- Prepared commit on branch `main` with message:
-  `chore: prepare PramaanSetu frontend for Vercel deployment`
-- Pushed cleanly to `https://github.com/Pranavgaikwad007/PramaanSetu.git` (`main` branch) without force pushing.
+- Committed and pushed cleanly to `https://github.com/Pranavgaikwad007/PramaanSetu.git` (`main` branch, commit `550b67a1fdcd1cfdff08b052101ec65019b31a2b`) without force pushing.
+- **GitHub Actions CI**: `PramaanSetu CI` passed (`status: completed`, `conclusion: success`) on both `742f186` and `550b67a`.
+- **Vercel Production Branch Tracking**: Manually confirmed in Vercel Project Settings as `main` (unauthenticated GitHub `/deployments` API returns `[]` because Vercel manages Git deployment triggers internally).
 
 ---
 
-## 6. Remaining Limitations (Pending Phases 2–10)
+## 6. Live Production Smoke Test Results (`https://pramaansetu-frontend.vercel.app/`)
+
+Executed live browser verification at desktop (`1440x900`) and mobile (`390x844`):
+- **Console & Network Health**: `0` console errors, `0` failed network requests, and `0` requests targeting `localhost` or `127.0.0.1`.
+- **Landing Page & Branding (`/`)**: HTTP `200 OK`; `/brand/pramaansetu-mark.png` and `/brand/pramaansetu-logo-full.png` returned `200 OK` and rendered cleanly; `Trusted Healthcare` glass panel and all 8 service cards rendered with `0` horizontal overflow on desktop (`1424.8px <= 1440px`) and mobile (`375.2px <= 390px`).
+- **Public Navigation**: Clicked `/how-it-works`, `/for-patients`, `/for-providers`, `/verify`, `/get-started`, `/sign-in`, `/about`, `/privacy`, `/terms`, and `/contact` — all loaded cleanly.
+- **Role Login Pages**: `/patient/login`, `/doctor/login`, `/institution/login`, and `/admin/login` returned `200 OK`; submitting `/patient/login` surfaced the Phase 3 integration-pending notice with `0` network requests to `localhost`.
+- **Direct Navigation & Browser Reload**: Direct `goto` + `reload()` on `/verify/PS-DEMO-2026-001` and `/institution/register` returned `200 OK` (Vercel SPA rewrite verified). `/verify` displayed `Live Verification Service Unavailable` without faking verification.
+- **Protected Dashboards & Dev Preview Guard**: `/patient/dashboard`, `/institution/dashboard`, `/doctor/dashboard`, and `/admin/dashboard` all rendered `Authentication Required`; `/dev/portals` rendered `Route Unavailable`.
+
+---
+
+## 7. Downstream Production Integration Targets (Phases 2–10)
+
+When deploying the backend and enabling live Supabase Auth in Phases 2–10, configure:
+- **Backend `CORS_ORIGINS`**: Include `https://pramaansetu-frontend.vercel.app` (e.g., `["http://localhost:5173","https://pramaansetu-frontend.vercel.app"]`).
+- **Supabase Auth Site URL & Redirect URLs**:
+  - Site URL: `https://pramaansetu-frontend.vercel.app`
+  - Redirect URLs: `https://pramaansetu-frontend.vercel.app/auth/verify-email`, `https://pramaansetu-frontend.vercel.app/auth/reset-password`
+- **Public Verification & Sharing Origins**:
+  - QR Verification URLs: `https://pramaansetu-frontend.vercel.app/verify/<verification_id>`
+  - Consent Share Links: `https://pramaansetu-frontend.vercel.app/share/<token>`
+
+---
+
+## 8. Remaining Limitations (Pending Phases 2–10)
 
 - **Backend API Not Yet Deployed**: FastAPI database models (Phase 2), Supabase Auth & RBAC (Phase 3), encrypted report storage (Phase 4), blockchain registry anchoring (Phase 5), live public verification (Phase 6), and consent sharing (Phase 7) are not yet deployed. Deployed frontend flows cleanly report integration-pending states without faking authentication or verification.
 - **No Database Migrations Run**: Database schema initialization remains intentionally deferred to Phase 2.
+- **Vercel Production Branch Confirmed**: Production branch tracking is manually confirmed as `main` (`https://pramaansetu-frontend.vercel.app/`).
