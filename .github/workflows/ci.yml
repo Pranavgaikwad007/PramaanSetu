@@ -2,7 +2,7 @@ name: PramaanSetu CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "validate/**"]
   pull_request:
     branches: [main, master]
 
@@ -41,6 +41,41 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests
       - run: pytest
+
+  postgres-integration:
+    name: PostgreSQL 17 Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_only_test_password
+          POSTGRES_DB: pramaansetu_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d pramaansetu_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://ci_user:ci_only_test_password@127.0.0.1:5432/pramaansetu_ci_test
+      REQUIRE_POSTGRES_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements-dev.txt
+      - name: Run isolated PostgreSQL integration tests (fail if skipped)
+        run: |
+          pytest tests/test_postgres_integration.py -v -rs --junitxml=pg-junit.xml
+          python -c "import xml.etree.ElementTree as ET, sys; root = ET.parse('pg-junit.xml').getroot(); suite = root.find('testsuite') if root.tag != 'testsuite' else root; tests = int(suite.attrib.get('tests', 0)); skipped = int(suite.attrib.get('skipped', 0)); failures = int(suite.attrib.get('failures', 0)); errors = int(suite.attrib.get('errors', 0)); print(f'PG Integration Summary: tests={tests}, skipped={skipped}, failures={failures}, errors={errors}'); sys.exit(0 if tests >= 3 and skipped == 0 and failures == 0 and errors == 0 else 1)"
 
   blockchain:
     name: Blockchain Checks

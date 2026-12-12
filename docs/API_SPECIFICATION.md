@@ -1,83 +1,78 @@
-# PramaanSetu — API Specification (Planned Contract)
+# PramaanSetu — API Specification
 
 > Base URL (local): `http://localhost:8000/api/v1`  
-> Authentication: Bearer JWT issued by Supabase Auth and verified server-side on every protected endpoint.
+> Authentication: Bearer JWT issued by Supabase Auth and verified server-side on every protected endpoint (Phase 3). Until Phase 3 lands, all protected routes fail closed with HTTP `401 UNAUTHENTICATED` (`AUTHENTICATION_REQUIRED`).
 
-## 1. Phase 0 Implemented Endpoint
+## 1. Implemented Infrastructure Endpoints (Phase 2)
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/health` | Public | Liveness & service metadata check (`status`, `service`, `version`, `environment`, `timestamp`) |
+| `GET` | `/health` | Public | Lightweight root process liveness probe (`status`, `service`, `version`) |
+| `GET` | `/api/v1/health` | Public | Versioned liveness & service metadata check (`status`, `service`, `version`, `environment`, `timestamp`) |
+| `GET` | `/api/v1/ready` | Public | Live PostgreSQL readiness check executing `SELECT 1` (`200` when ready with latency & TLS classification; `503` without leaking credentials/DSNs when unavailable) |
 
-## 2. Planned Endpoints (Phases 2–8)
+## 2. Fail-Closed Endpoint Foundations (Phase 2 Contracts, Logic Phases 3–8)
 
-### 2.1 Authentication & Profile (`/auth`, `/users`)
-| Method | Path | Roles | Purpose |
+### 2.1 Authentication & Profiles (`/auth`, `/users`, `/patients`, `/doctors`)
+| Method | Path | Phase 2 Behavior | Planned Role Access (Phase 3) |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/users/me` | Any authenticated | Return authenticated user, role, profile, and institution membership |
-| `PATCH` | `/api/v1/users/me/profile` | Any authenticated | Update user profile fields |
-| `POST` | `/api/v1/auth/role-onboarding` | Authenticated | Complete initial role profile setup |
+| `GET` | `/api/v1/auth/session` | `401 AUTHENTICATION_REQUIRED` | Any authenticated |
+| `POST` | `/api/v1/auth/role-onboarding` | `401 AUTHENTICATION_REQUIRED` | Authenticated |
+| `GET` | `/api/v1/users/me` | `401 AUTHENTICATION_REQUIRED` | Any authenticated |
+| `PATCH` | `/api/v1/users/me/profile` | `401 AUTHENTICATION_REQUIRED` | Any authenticated |
+| `GET` | `/api/v1/patients/me` | `401 AUTHENTICATION_REQUIRED` | `PATIENT` |
+| `GET` | `/api/v1/doctors/me` | `401 AUTHENTICATION_REQUIRED` | `DOCTOR` |
 
-### 2.2 Institutions & Governance (`/institutions`, `/admin/institutions`)
-| Method | Path | Roles | Purpose |
+### 2.2 Institutions & Governance (`/institutions`, `/admin`, `/blockchain`, `/audit`)
+| Method | Path | Phase 2 Behavior | Planned Role Access (Phases 3–8) |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/institutions` | `INSTITUTION_ADMIN` | Submit hospital/lab onboarding application |
-| `GET` | `/api/v1/institutions/me` | `INSTITUTION_*` | View current institution profile & approval status |
-| `POST` | `/api/v1/institutions/me/members` | `INSTITUTION_ADMIN` | Invite/manage institutional issuer staff |
-| `GET` | `/api/v1/admin/institutions` | `SUPER_ADMIN` | List institutions filterable by `approval_status` |
-| `POST` | `/api/v1/admin/institutions/{id}/approve` | `SUPER_ADMIN` | Approve institution & queue on-chain issuer authorization |
-| `POST` | `/api/v1/admin/institutions/{id}/reject` | `SUPER_ADMIN` | Reject application with mandatory reason |
-| `POST` | `/api/v1/admin/institutions/{id}/revoke` | `SUPER_ADMIN` | Suspend/revoke institution & queue on-chain deauthorization |
+| `POST` | `/api/v1/institutions` | `401 AUTHENTICATION_REQUIRED` | `INSTITUTION_ADMIN` |
+| `GET` | `/api/v1/institutions/me` | `401 AUTHENTICATION_REQUIRED` | `INSTITUTION_*` |
+| `GET` | `/api/v1/institutions/me/members` | `401 AUTHENTICATION_REQUIRED` | `INSTITUTION_ADMIN` |
+| `GET` | `/api/v1/admin/institutions` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN` |
+| `POST` | `/api/v1/admin/institutions/{institution_id}/approve` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN` |
+| `POST` | `/api/v1/admin/institutions/{institution_id}/reject` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN` |
+| `POST` | `/api/v1/admin/institutions/{institution_id}/revoke` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN` |
+| `GET` | `/api/v1/admin/analytics` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN` |
+| `GET` | `/api/v1/blockchain/transactions` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN`, `INSTITUTION_ADMIN` |
+| `POST` | `/api/v1/blockchain/transactions/{tx_id}/retry` | `401 AUTHENTICATION_REQUIRED` | `SUPER_ADMIN` |
+| `GET` | `/api/v1/audit/events` | `401 AUTHENTICATION_REQUIRED` | `PATIENT` (own), `SUPER_ADMIN` (global) |
 
-### 2.3 Medical Reports (`/reports`)
-| Method | Path | Roles | Purpose |
+### 2.3 Medical Reports & Versions (`/reports`)
+| Method | Path | Phase 2 Behavior | Planned Role Access (Phases 3–5) |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/reports` | Approved `INSTITUTION_*` | Upload report file, encrypt (AES-256-GCM), compute SHA-256 + commitment, queue blockchain anchor |
-| `GET` | `/api/v1/reports` | `PATIENT`, `INSTITUTION_*`, `DOCTOR` | List reports owned by patient, issued by institution, or actively shared with doctor |
-| `GET` | `/api/v1/reports/{id}` | Owner / Issuer / Consented Doctor | Retrieve report metadata, versions, and anchor status |
-| `GET` | `/api/v1/reports/{id}/download` | Owner / Issuer / Consented Doctor | Server-side decrypt & stream file after RBAC + consent verification; writes audit event |
-| `POST` | `/api/v1/reports/{id}/versions` | Approved `INSTITUTION_*` | Issue corrected/superseding report version & anchor supersession on-chain |
-| `POST` | `/api/v1/reports/{id}/revoke` | Approved `INSTITUTION_*`, `SUPER_ADMIN` | Revoke report with reason & submit on-chain revocation |
-| `GET` | `/api/v1/reports/{id}/qr` | Patient / Issuer | Generate verification QR payload containing non-PII `verification_id` |
+| `GET` | `/api/v1/reports` | `401 AUTHENTICATION_REQUIRED` | `PATIENT`, `INSTITUTION_*`, `DOCTOR` |
+| `POST` | `/api/v1/reports` | `401 AUTHENTICATION_REQUIRED` | Approved `INSTITUTION_*` |
+| `GET` | `/api/v1/reports/{report_id}` | `401 AUTHENTICATION_REQUIRED` | Owner / Issuer / Consented Doctor |
+| `GET` | `/api/v1/reports/{report_id}/versions` | `401 AUTHENTICATION_REQUIRED` | Owner / Issuer / Consented Doctor |
+| `POST` | `/api/v1/reports/{report_id}/versions` | `401 AUTHENTICATION_REQUIRED` | Approved `INSTITUTION_*` |
+| `POST` | `/api/v1/reports/{report_id}/revoke` | `401 AUTHENTICATION_REQUIRED` | Approved `INSTITUTION_*`, `SUPER_ADMIN` |
 
-### 2.4 Public Verification Engine (`/verify`)
-| Method | Path | Auth | Purpose |
+### 2.4 Public Verification & Consent Sharing (`/verify`, `/access-requests`, `/shares`, `/notifications`)
+| Method | Path | Phase 2 Behavior | Planned Behavior (Phases 5–8) |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/verify/{verification_id}` | Public (rate-limited) | Verify report existence, lifecycle state, on-chain commitment, and issuer authenticity (zero PII returned) |
-| `POST` | `/api/v1/verify/{verification_id}/file` | Public (rate-limited) | Accept uploaded candidate file, hash in-memory, compare against committed digest, return integrity + issuer verdict |
+| `GET` | `/api/v1/verify/{verification_id}` | `501 VERIFICATION_ENGINE_PENDING` | Public non-PII verification (Phases 5–6) |
+| `POST` | `/api/v1/verify/{verification_id}/file` | `501 VERIFICATION_ENGINE_PENDING` | In-memory file SHA-256 verification (Phases 5–6) |
+| `POST` / `GET` | `/api/v1/access-requests` | `401 AUTHENTICATION_REQUIRED` | Doctor request / patient listing (Phase 7) |
+| `POST` | `/api/v1/access-requests/{request_id}/approve` | `401 AUTHENTICATION_REQUIRED` | Patient approve & grant minting (Phase 7) |
+| `POST` | `/api/v1/access-requests/{request_id}/reject` | `401 AUTHENTICATION_REQUIRED` | Patient reject (Phase 7) |
+| `POST` / `GET` | `/api/v1/shares` | `401 AUTHENTICATION_REQUIRED` | Direct sharing grants (Phase 7) |
+| `POST` | `/api/v1/shares/{grant_id}/revoke` | `401 AUTHENTICATION_REQUIRED` | Immediate revocation (Phase 7) |
+| `GET` | `/api/v1/shares/token/{token}` | `501 SHARING_LINKS_NOT_ENABLED` | Disabled until Phase 7 consent enforcement |
+| `GET` | `/api/v1/notifications` | `401 AUTHENTICATION_REQUIRED` | Recipient notifications (Phase 8) |
+| `PATCH` | `/api/v1/notifications/{notification_id}/read` | `401 AUTHENTICATION_REQUIRED` | Recipient read acknowledgement (Phase 8) |
 
-### 2.5 Access Requests & Consent Sharing (`/access-requests`, `/shares`)
-| Method | Path | Roles | Purpose |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/access-requests` | `DOCTOR` | Request time-limited access to a patient report |
-| `GET` | `/api/v1/access-requests` | `DOCTOR`, `PATIENT` | List sent (doctor) or received (patient) requests |
-| `POST` | `/api/v1/access-requests/{id}/approve` | `PATIENT` | Approve request and mint active `sharing_grants` entry |
-| `POST` | `/api/v1/access-requests/{id}/reject` | `PATIENT` | Reject request with optional note |
-| `POST` | `/api/v1/shares` | `PATIENT` | Create direct time-limited sharing grant / token link |
-| `GET` | `/api/v1/shares` | `PATIENT` | List active, expired, and revoked sharing grants |
-| `POST` | `/api/v1/shares/{id}/revoke` | `PATIENT` | Immediately revoke an active sharing grant |
-| `GET` | `/api/v1/shares/token/{token}` | Token Holder | Access shared report within expiration & view cap constraints |
+## 3. Standard Error Envelope & Correlation IDs
 
-### 2.6 Notifications, Blockchain Monitoring & Audit (`/notifications`, `/blockchain`, `/audit`, `/admin`)
-| Method | Path | Roles | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/notifications` | Any authenticated | List user notifications |
-| `PATCH` | `/api/v1/notifications/{id}/read` | Recipient | Mark notification read |
-| `GET` | `/api/v1/blockchain/transactions` | `SUPER_ADMIN`, `INSTITUTION_ADMIN` | Monitor queued/confirmed/failed blockchain transactions |
-| `POST` | `/api/v1/blockchain/transactions/{id}/retry` | `SUPER_ADMIN` | Retry failed blockchain transaction safely |
-| `GET` | `/api/v1/audit/events` | `PATIENT` (own reports), `SUPER_ADMIN` (global) | Inspect immutable audit trail |
-| `GET` | `/api/v1/admin/analytics` | `SUPER_ADMIN` | Platform counts, issuance volume, verification stats, tx success metrics |
-
-## 3. Standard Error Envelope
-
-All non-2xx API responses follow a consistent structured envelope:
+All responses include `X-Correlation-ID`. Non-2xx error responses omit stack traces, SQL queries, and internal credentials, returning:
 
 ```json
 {
   "error": {
-    "code": "CONSENT_EXPIRED",
-    "message": "The sharing grant for this medical report has expired or been revoked.",
-    "correlation_id": "req_01J..."
+    "code": "AUTHENTICATION_REQUIRED",
+    "message": "Authentication is required. Server-side Supabase JWT verification is scheduled for Phase 3.",
+    "correlation_id": "req_01J...",
+    "details": {}
   }
 }
 ```

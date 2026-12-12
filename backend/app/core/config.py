@@ -1,10 +1,50 @@
 """Environment-driven application settings for PramaanSetu."""
 
 from functools import lru_cache
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "https://pramaansetu-frontend.vercel.app",
+]
+
+
+def normalize_postgres_url(
+    raw_url: str | None,
+    ssl_mode: str = "require",
+    ssl_root_cert: str | None = None,
+) -> str | None:
+    """Normalize PostgreSQL URIs to SQLAlchemy + psycopg 3 with TLS defaults."""
+    if not raw_url:
+        return None
+
+    raw = raw_url.strip()
+    if not raw:
+        return None
+
+    if raw.startswith("sqlite"):
+        return raw
+
+    if raw.startswith("postgres://"):
+        raw = "postgresql+psycopg://" + raw.removeprefix("postgres://")
+    elif raw.startswith("postgresql://"):
+        raw = "postgresql+psycopg://" + raw.removeprefix("postgresql://")
+
+    parsed = urlparse(raw)
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    host = (parsed.hostname or "").lower()
+    is_local_host = host in {"localhost", "127.0.0.1", "::1"}
+
+    if "sslmode" not in query and not is_local_host:
+        query["sslmode"] = [ssl_mode or "require"]
+    if ssl_root_cert and "sslrootcert" not in query and not is_local_host:
+        query["sslrootcert"] = [ssl_root_cert]
+
+    normalized_query = urlencode(query, doseq=True, quote_via=quote)
+    return urlunparse(parsed._replace(query=normalized_query))
 
 
 class Settings(BaseSettings):
@@ -17,14 +57,23 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "PramaanSetu API"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     environment: str = Field(default="development")
     api_v1_prefix: str = "/api/v1"
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    log_level: str = "INFO"
+    cors_origins: list[str] = Field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
 
     # Database (Phase 2+: Supabase PostgreSQL via Session Pooler / TLS)
     database_url: str | None = None
+    migration_database_url: str | None = None
     database_ssl_mode: str = "require"
+    database_ssl_root_cert: str | None = None
+    database_pool_size: int = 5
+    database_max_overflow: int = 5
+    database_pool_timeout: int = 10
+    database_pool_recycle: int = 300
+    database_connect_timeout: int = 10
+    database_statement_timeout_ms: int = 15000
 
     # Supabase Auth & Private Storage (supports newer publishable/secret keys & legacy keys)
     supabase_url: str | None = None
@@ -33,11 +82,40 @@ class Settings(BaseSettings):
     supabase_anon_key: str | None = None
     supabase_service_role_key: str | None = None
     supabase_jwt_secret: str | None = None
-    supabase_storage_bucket: str = "medical-reports-private"
+    supabase_reports_bucket: str = "medical-reports"
+    supabase_verification_bucket: str = "institution-verification"
 
     # Blockchain (Phase 5+)
     blockchain_rpc_url: str | None = None
+    blockchain_chain_id: int = 31337
     contract_address: str | None = None
+
+    @field_validator("api_v1_prefix")
+    @classmethod
+    def _clean_prefix(cls, value: str) -> str:
+        cleaned = "/" + value.strip().strip("/")
+        return cleaned if cleaned != "/" else "/api/v1"
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _reject_wildcard_cors(cls, origins: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for origin in origins:
+            candidate = origin.strip().rstrip("/")
+            if candidate == "*":
+                raise ValueError("Wildcard '*' CORS origins are prohibited with credentials.")
+            if candidate and candidate not in cleaned:
+                cleaned.append(candidate)
+        return cleaned
+
+    @property
+    def effective_cors_origins(self) -> list[str]:
+        """Return configured CORS origins plus required production frontend origin."""
+        origins = list(self.cors_origins)
+        required = "https://pramaansetu-frontend.vercel.app"
+        if required not in origins:
+            origins.append(required)
+        return origins
 
     @property
     def effective_supabase_publishable_key(self) -> str | None:
@@ -51,23 +129,41 @@ class Settings(BaseSettings):
 
     @property
     def sqlalchemy_database_url(self) -> str | None:
-        """Normalize DATABASE_URL for SQLAlchemy 2.0 + Alembic + psycopg with TLS enforced."""
-        if not self.database_url:
-            return None
+        """Normalize runtime DATABASE_URL for SQLAlchemy 2.0 + psycopg."""
+        return normalize_postgres_url(
+            self.database_url,
+            ssl_mode=self.database_ssl_mode,
+            ssl_root_cert=self.database_ssl_root_cert,
+        )
 
-        raw = self.database_url.strip()
-        if raw.startswith("postgres://"):
-            raw = "postgresql+psycopg://" + raw.removeprefix("postgres://")
-        elif raw.startswith("postgresql://"):
-            raw = "postgresql+psycopg://" + raw.removeprefix("postgresql://")
+    @property
+    def effective_migration_database_url(self) -> str | None:
+        """Return MIGRATION_DATABASE_URL, falling back to runtime DATABASE_URL in development."""
+        target = self.migration_database_url or self.database_url
+        return normalize_postgres_url(
+            target,
+            ssl_mode=self.database_ssl_mode,
+            ssl_root_cert=self.database_ssl_root_cert,
+        )
 
-        parsed = urlparse(raw)
-        query = parse_qs(parsed.query, keep_blank_values=True)
-        # Enforce encrypted TLS connections unless explicitly overridden locally for localhost
-        if "sslmode" not in query:
-            query["sslmode"] = [self.database_ssl_mode or "require"]
-        normalized_query = urlencode(query, doseq=True)
-        return urlunparse(parsed._replace(query=normalized_query))
+    @property
+    def configured_ssl_verification_tier(self) -> str:
+        """Describe TLS verification strength without claiming unverified server identity."""
+        url = self.sqlalchemy_database_url
+        if not url:
+            return "unconfigured"
+        if url.startswith("sqlite"):
+            return "not_applicable_sqlite"
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query)
+        mode = (query.get("sslmode", [self.database_ssl_mode]) or ["require"])[0]
+        if mode in {"verify-ca", "verify-full"} and "sslrootcert" in query:
+            return f"tls_verified_identity ({mode})"
+        if mode in {"verify-ca", "verify-full"}:
+            return f"tls_requested_ca_bundle_unverified ({mode})"
+        if mode in {"require", "allow", "prefer"}:
+            return f"tls_encrypted_transport_only ({mode})"
+        return f"tls_unverified ({mode})"
 
 
 @lru_cache

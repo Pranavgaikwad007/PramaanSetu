@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -20,12 +21,17 @@ import { resolveApiBaseUrl } from "@/services/apiClient";
 import * as pramaanService from "@/services/pramaanService";
 
 function renderPage(ui: React.ReactElement, route = "/") {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <DevPreviewProvider>
-      <ToastProvider>
-        <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
-      </ToastProvider>
-    </DevPreviewProvider>,
+    <QueryClientProvider client={queryClient}>
+      <DevPreviewProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
+        </ToastProvider>
+      </DevPreviewProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -199,14 +205,19 @@ describe("PramaanSetu Phase 1.1 Separate Portals & Auth Suite", () => {
     const { DevPortalsPage: GuardedDevPortals } =
       await import("@/pages/dev/DevPortalsPage");
 
+    const guardedClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
-      <GuardedProvider>
-        <ToastProvider>
-          <MemoryRouter initialEntries={["/dev/portals"]}>
-            <GuardedDevPortals />
-          </MemoryRouter>
-        </ToastProvider>
-      </GuardedProvider>,
+      <QueryClientProvider client={guardedClient}>
+        <GuardedProvider>
+          <ToastProvider>
+            <MemoryRouter initialEntries={["/dev/portals"]}>
+              <GuardedDevPortals />
+            </MemoryRouter>
+          </ToastProvider>
+        </GuardedProvider>
+      </QueryClientProvider>,
     );
 
     expect(screen.getByText("Route Unavailable")).toBeInTheDocument();

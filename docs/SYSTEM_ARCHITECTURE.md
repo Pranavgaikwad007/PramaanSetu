@@ -4,10 +4,25 @@
 
 PramaanSetu follows a **hybrid off-chain encrypted storage + on-chain cryptographic commitment** architecture arranged as a modular monorepo:
 
-1. **Frontend (`frontend/`)**: React 19 + TypeScript (strict) + Vite + Tailwind CSS v4 + shadcn/ui + TanStack Query. Communicates exclusively with FastAPI over HTTPS/REST and Supabase Auth for session authentication.
-2. **Backend (`backend/`)**: Python FastAPI application acting as the **single enforcement boundary** for authorization, AES-256-GCM envelope encryption, private Supabase Storage access, SHA-256 hashing, consent validation, audit logging, and Web3.py blockchain orchestration.
-3. **Database & Storage (Supabase PostgreSQL + Private Storage)**: Stores relational domain state, encrypted file metadata, consent grants, audit events, and AES-256-GCM encrypted report blobs in private non-public buckets.
-4. **Blockchain (`blockchain/`)**: Solidity smart contracts (OpenZeppelin-backed) deployed to local Hardhat network (development) and Ethereum Sepolia (testnet). Stores only minimal non-PII trust anchors: authorized issuer addresses, report verification IDs, privacy-preserving cryptographic commitments, version pointers, and revocation status.
+1. **Frontend (`frontend/`)**: React 19 + TypeScript (strict) + Vite + Tailwind CSS v4 + TanStack Query. Deployed at `https://pramaansetu-frontend.vercel.app/` with SPA routing rewrites, strict production route guards, and non-duplicated `/api/v1` API URL construction (`src/services/apiClient.ts`, `src/services/health.ts`).
+2. **Backend (`backend/`)**: Modular Python FastAPI application acting as the **single enforcement boundary**:
+   ```text
+   backend/
+     app/
+       main.py                 # App factory, explicit CORS, CorrelationIdMiddleware, exception handlers
+       core/                   # config.py, database.py, exceptions.py, logging.py, security.py
+       api/                    # dependencies.py, v1/router.py, v1/endpoints/*.py
+       models/                 # 16 SQLAlchemy 2.0 ORM models + enums + base mixins
+       schemas/                # Pydantic request/response, pagination, and error envelopes
+       repositories/           # Session-injected data-access repositories
+       services/               # Health readiness & private storage foundation services
+       integrations/supabase/  # Private Storage REST client & object key naming builders
+       utils/                  # Correlation IDs and SHA-256 hex helpers
+     alembic/                  # Migration env + revisions (0001 initial schema, 0002 RLS & audit guard)
+     tests/                    # Isolated Pytest integration, migration, security, and contract suite
+   ```
+3. **Database & Storage (Supabase PostgreSQL + Private Storage)**: 16 relational PostgreSQL tables behind Supavisor Session Pooler (port 5432, TLS in transit) with deny-by-default RLS, plus two private buckets (`medical-reports`, `institution-verification`).
+4. **Blockchain (`blockchain/`)**: Solidity smart contracts (OpenZeppelin-backed) prepared for local Hardhat (`chainId 31337`) and Ethereum Sepolia (`chainId 11155111`) deployment in Phase 5.
 
 ## 2. High-Level Architecture Diagram
 
@@ -17,72 +32,46 @@ flowchart LR
         UI["Role Portals & Public Verifier"]
     end
 
-    subgraph Auth["Supabase Auth"]
+    subgraph Auth["Supabase Auth (Phase 3)"]
         JWT["JWT & Email Verification"]
     end
 
     subgraph API["Backend API Layer (FastAPI)"]
-        RBAC["RBAC & Consent Guard"]
-        Crypto["SHA-256 & AES-256-GCM Engine"]
-        Verify["Verification Engine"]
-        Audit["Audit & Notification Service"]
-        Relayer["Web3.py Tx Orchestrator"]
+        Core["CORS + Correlation Middleware + Error Envelopes"]
+        Ready["Health & DB Readiness (/api/v1/ready)"]
+        RBAC["Fail-Closed Auth Guard (Phase 3 JWT)"]
+        Repos["SQLAlchemy 2.0 Repositories (16 Tables)"]
+        StorageSvc["Private Storage Foundation"]
     end
 
     subgraph Data["Supabase Data & Storage"]
-        PG["PostgreSQL (SQLAlchemy + Alembic)"]
-        Bucket["Private Storage Bucket (Ciphertext Only)"]
+        PG["PostgreSQL (Session Pooler + RLS)"]
+        Bucket1["Private Bucket: medical-reports"]
+        Bucket2["Private Bucket: institution-verification"]
     end
 
-    subgraph Chain["EVM Blockchain (Hardhat / Sepolia)"]
+    subgraph Chain["EVM Blockchain (Phase 5)"]
         SC["PramaanSetu Registry Contract"]
     end
 
-    UI -->|HTTPS + Bearer JWT| RBAC
-    UI <-->|Sign-in / Refresh| JWT
-    RBAC --> Crypto
-    RBAC --> Verify
-    RBAC --> Audit
-    Crypto --> Bucket
-    RBAC --> PG
-    Audit --> PG
-    Relayer -->|JSON-RPC| SC
-    Verify -->|Read Commitments & Issuer State| SC
-    Relayer --> PG
+    UI -->|HTTPS REST| Core
+    Core --> Ready
+    Core --> RBAC
+    Ready --> PG
+    RBAC --> Repos --> PG
+    RBAC --> StorageSvc
+    StorageSvc --> Bucket1
+    StorageSvc --> Bucket2
+    UI <-->|Phase 3| JWT
+    RBAC -.->|Phase 5 Web3.py| SC
 ```
 
 ## 3. Core Architectural Boundaries
 
-### 3.1 Trust Boundary: Off-Chain vs. On-Chain
+### 3.1 Explicit CORS Origins & Production Safety
+- Allowed origins are explicitly configured via `CORS_ORIGINS` (`http://localhost:5173` for local Vite development and `https://pramaansetu-frontend.vercel.app` for deployed Vercel frontend), with wildcard `*` rejected at settings validation.
+- In production frontend builds without a deployed backend (`VITE_API_BASE_URL` unset), API requests cleanly surface integration-pending states and never call `localhost`.
+
+### 3.2 Trust Boundary: Off-Chain vs. On-Chain
 - **Never on-chain**: Patient names, emails, phone numbers, dates of birth, hospital MRNs, diagnoses, clinical notes, raw PDFs/images, or storage URLs.
-- **On-chain only**:
-  - `reportIdHash` (`bytes32` derived from unique verification UUID)
-  - `commitment` (`bytes32` privacy-preserving commitment binding document hash + salt + issuer metadata)
-  - `issuer` (`address` of verified healthcare institution)
-  - `version` (`uint32`), `supersedesReportIdHash` (`bytes32`), `status` (`Active | Superseded | Revoked`), `issuedAt` (`uint64`)
-
-### 3.2 Trust Boundary: Client vs. Backend vs. Storage
-- The frontend **never** holds storage service-role keys, master encryption keys, or blockchain signing private keys.
-- Private Supabase Storage buckets have **public access disabled** and direct client listing disabled. All encrypted report downloads flow through FastAPI authorization and consent checks.
-
-### 3.3 Verification Model Distinction
-PramaanSetu explicitly separates three distinct concepts across UI, API, and documentation:
-1. **Document Integrity**: Cryptographic proof that the bytes of the presented document match the SHA-256 digest committed at issuance (`H(document) == committed digest`).
-2. **Issuer Authenticity**: Cryptographic proof that the commitment was anchored by an Ethereum address authorized in the smart contract registry and linked to an approved institution in PostgreSQL.
-3. **Clinical Accuracy**: Medical validity of observations/diagnoses inside the report. **Outside the scope of cryptographic verification**—always remains the responsibility of the issuing healthcare institution and clinician.
-
-## 4. Service Responsibilities
-
-| Component | Technology | Responsibilities |
-| --- | --- | --- |
-| `frontend` | React 19, Vite, TS, Tailwind v4 | Role dashboards, QR generation/scanning, verifier UX, consent management, form validation (Zod) |
-| `backend` | FastAPI, SQLAlchemy 2.0, Pydantic | Auth middleware, RBAC, encryption/decryption, hashing, consent evaluation, Web3.py relayer, audit trail |
-| `blockchain` | Solidity, Hardhat, OpenZeppelin | Immutable commitment registry, issuer registry governance, versioning & revocation state machine |
-| `supabase` | PostgreSQL, Auth, Private Storage | Identity provider, ACID relational metadata, encrypted binary object storage |
-
-## 5. Asynchronous Blockchain Anchoring & Reconciliation
-
-1. When an authorized hospital uploads a report, the backend encrypts and stores the ciphertext immediately in private storage and creates a `report_versions` row (`anchor_status = PENDING`) plus a `blockchain_transactions` row (`status = QUEUED`).
-2. A background task/worker submits the transaction via Web3.py, records `tx_hash`, and transitions status to `SUBMITTED`.
-3. A receipt monitor polls for confirmations (`>= 1` local, `>= 2-3` Sepolia) and marks the anchor `CONFIRMED`, or schedules bounded retries with nonce management on transient RPC/gas failures.
-4. During `PENDING`/`SUBMITTED` windows, verification honestly reports `PENDING_ANCHOR` rather than faking confirmation.
+- **Verification Model Distinction**: Document Integrity (hash match), Issuer Authenticity (authorized issuer registry state), and Clinical Accuracy (strictly outside cryptographic scope).
