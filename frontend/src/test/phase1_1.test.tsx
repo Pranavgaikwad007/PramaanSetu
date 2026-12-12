@@ -16,6 +16,7 @@ import {
 } from "@/pages/auth/RoleAuthPages";
 import { DevPortalsPage } from "@/pages/dev/DevPortalsPage";
 import { GetStartedPage, SignInSelectorPage } from "@/pages/public/PortalSelectionPages";
+import { resolveApiBaseUrl } from "@/services/apiClient";
 import * as pramaanService from "@/services/pramaanService";
 
 function renderPage(ui: React.ReactElement, route = "/") {
@@ -213,5 +214,18 @@ describe("PramaanSetu Phase 1.1 Separate Portals & Auth Suite", () => {
 
     vi.doUnmock("@/services/pramaanService");
     vi.resetModules();
+  });
+
+  it("prevents localhost backend requests in production builds", () => {
+    expect(resolveApiBaseUrl("http://localhost:8000", false)).toBe(
+      "http://localhost:8000",
+    );
+    expect(resolveApiBaseUrl(undefined, false)).toBe("http://localhost:8000");
+    expect(resolveApiBaseUrl("http://localhost:8000", true)).toBeNull();
+    expect(resolveApiBaseUrl("http://127.0.0.1:8000", true)).toBeNull();
+    expect(resolveApiBaseUrl(undefined, true)).toBeNull();
+    expect(resolveApiBaseUrl("https://api.pramaansetu.org/", true)).toBe(
+      "https://api.pramaansetu.org",
+    );
   });
 });

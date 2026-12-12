@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { DevPreviewProvider } from "@/app/DevPreviewContext";
+import { ProtectedPortalRoute } from "@/components/layout/ProtectedPortalRoute";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { Skeleton } from "@/components/ui/States";
 import { ToastProvider } from "@/components/ui/ToastProvider";
@@ -366,84 +367,300 @@ export function AppRoutes() {
         />
 
         {/* Patient Portal */}
-        <Route path="/patient/dashboard" element={<PatientDashboardPage />} />
-        <Route path="/patient/reports" element={<PatientReportsPage />} />
-        <Route path="/patient/reports/:reportId" element={<PatientReportDetailPage />} />
-        <Route path="/patient/shared" element={<PatientSharedPage />} />
-        <Route path="/patient/access-requests" element={<PatientAccessRequestsPage />} />
-        <Route path="/patient/activity" element={<PatientActivityPage />} />
+        <Route
+          path="/patient/dashboard"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientDashboardPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/patient/reports"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientReportsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/patient/reports/:reportId"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientReportDetailPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/patient/shared"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientSharedPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/patient/access-requests"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientAccessRequestsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/patient/activity"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientActivityPage />
+            </ProtectedPortalRoute>
+          }
+        />
         <Route
           path="/patient/notifications"
-          element={<PortalNotificationsPage portal="patient" />}
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PortalNotificationsPage portal="patient" />
+            </ProtectedPortalRoute>
+          }
         />
         <Route
           path="/patient/settings"
-          element={<PortalSettingsPage portal="patient" />}
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PortalSettingsPage portal="patient" />
+            </ProtectedPortalRoute>
+          }
         />
 
         {/* Institution Portal */}
-        <Route path="/institution/dashboard" element={<InstitutionDashboardPage />} />
-        <Route path="/institution/patients" element={<InstitutionPatientsPage />} />
+        <Route
+          path="/institution/dashboard"
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionDashboardPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/institution/patients"
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionPatientsPage />
+            </ProtectedPortalRoute>
+          }
+        />
         <Route
           path="/institution/patients/:patientId"
-          element={<InstitutionPatientDetailPage />}
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionPatientDetailPage />
+            </ProtectedPortalRoute>
+          }
         />
-        <Route path="/institution/reports" element={<InstitutionReportsPage />} />
-        <Route path="/institution/reports/new" element={<InstitutionIssueReportPage />} />
+        <Route
+          path="/institution/reports"
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionReportsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/institution/reports/new"
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionIssueReportPage />
+            </ProtectedPortalRoute>
+          }
+        />
         <Route
           path="/institution/reports/:reportId"
-          element={<InstitutionReportDetailPage />}
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionReportDetailPage />
+            </ProtectedPortalRoute>
+          }
         />
         <Route
           path="/institution/transactions"
-          element={<InstitutionTransactionsPage />}
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionTransactionsPage />
+            </ProtectedPortalRoute>
+          }
         />
-        <Route path="/institution/team" element={<InstitutionTeamPage />} />
+        <Route
+          path="/institution/team"
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionTeamPage />
+            </ProtectedPortalRoute>
+          }
+        />
         <Route
           path="/institution/notifications"
-          element={<PortalNotificationsPage portal="institution" />}
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <PortalNotificationsPage portal="institution" />
+            </ProtectedPortalRoute>
+          }
         />
         <Route
           path="/institution/settings"
-          element={<PortalSettingsPage portal="institution" />}
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <PortalSettingsPage portal="institution" />
+            </ProtectedPortalRoute>
+          }
         />
 
         {/* Doctor Portal */}
-        <Route path="/doctor/dashboard" element={<DoctorDashboardPage />} />
-        <Route path="/doctor/request-access" element={<DoctorRequestAccessPage />} />
-        <Route path="/doctor/access-requests" element={<DoctorAccessRequestsPage />} />
+        <Route
+          path="/doctor/dashboard"
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <DoctorDashboardPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/doctor/request-access"
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <DoctorRequestAccessPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/doctor/access-requests"
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <DoctorAccessRequestsPage />
+            </ProtectedPortalRoute>
+          }
+        />
         <Route
           path="/doctor/authorized-reports"
-          element={<DoctorAuthorizedReportsPage />}
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <DoctorAuthorizedReportsPage />
+            </ProtectedPortalRoute>
+          }
         />
         <Route
           path="/doctor/authorized-reports/:reportId"
-          element={<DoctorAuthorizedReportDetailPage />}
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <DoctorAuthorizedReportDetailPage />
+            </ProtectedPortalRoute>
+          }
         />
         <Route
           path="/doctor/verification-history"
-          element={<DoctorVerificationHistoryPage />}
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <DoctorVerificationHistoryPage />
+            </ProtectedPortalRoute>
+          }
         />
         <Route
           path="/doctor/notifications"
-          element={<PortalNotificationsPage portal="doctor" />}
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <PortalNotificationsPage portal="doctor" />
+            </ProtectedPortalRoute>
+          }
         />
-        <Route path="/doctor/settings" element={<PortalSettingsPage portal="doctor" />} />
+        <Route
+          path="/doctor/settings"
+          element={
+            <ProtectedPortalRoute portal="doctor">
+              <PortalSettingsPage portal="doctor" />
+            </ProtectedPortalRoute>
+          }
+        />
 
         {/* Super Admin Portal */}
-        <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-        <Route path="/admin/users" element={<AdminUsersPage />} />
-        <Route path="/admin/institutions" element={<AdminInstitutionsPage />} />
+        <Route
+          path="/admin/dashboard"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminDashboardPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/users"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminUsersPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/institutions"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminInstitutionsPage />
+            </ProtectedPortalRoute>
+          }
+        />
         <Route
           path="/admin/institutions/:institutionId"
-          element={<AdminInstitutionDetailPage />}
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminInstitutionDetailPage />
+            </ProtectedPortalRoute>
+          }
         />
-        <Route path="/admin/approvals" element={<AdminApprovalsPage />} />
-        <Route path="/admin/reports" element={<AdminReportsMonitorPage />} />
-        <Route path="/admin/transactions" element={<AdminTransactionsPage />} />
-        <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
-        <Route path="/admin/security" element={<AdminSecurityPage />} />
-        <Route path="/admin/settings" element={<PortalSettingsPage portal="admin" />} />
+        <Route
+          path="/admin/approvals"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminApprovalsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/reports"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminReportsMonitorPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/transactions"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminTransactionsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/audit-logs"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminAuditLogsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/security"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <AdminSecurityPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/admin/settings"
+          element={
+            <ProtectedPortalRoute portal="admin">
+              <PortalSettingsPage portal="admin" />
+            </ProtectedPortalRoute>
+          }
+        />
 
         {/* 404 */}
         <Route path="*" element={<NotFoundPage />} />

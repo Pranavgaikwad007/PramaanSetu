@@ -1,7 +1,33 @@
 import type { ApiErrorEnvelope } from "@/types/domain";
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "") || "http://localhost:8000";
+const LOCALHOST_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i;
+
+/**
+ * Resolves the backend API base URL safely:
+ * - In development, defaults to http://localhost:8000 if unset.
+ * - In production builds, rejects unset or localhost/loopback URLs so deployed
+ *   clients never attempt requests to localhost and instead surface an integration-pending state.
+ */
+export function resolveApiBaseUrl(
+  rawUrl: string | undefined,
+  isProd: boolean,
+): string | null {
+  const cleaned = rawUrl?.trim().replace(/\/+$/, "") || "";
+  if (isProd) {
+    if (!cleaned || LOCALHOST_PATTERN.test(cleaned)) {
+      return null;
+    }
+    return cleaned;
+  }
+  return cleaned || "http://localhost:8000";
+}
+
+export const API_BASE_URL: string | null = resolveApiBaseUrl(
+  import.meta.env.VITE_API_BASE_URL,
+  import.meta.env.PROD,
+);
+
+export const IS_BACKEND_CONFIGURED = API_BASE_URL !== null;
 
 export class BackendIntegrationPendingError extends Error {
   readonly code = "BACKEND_INTEGRATION_PENDING";
@@ -29,6 +55,10 @@ export class ApiRequestError extends Error {
 }
 
 export async function apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  if (!API_BASE_URL) {
+    throw new BackendIntegrationPendingError("Deployed backend API", "Phases 2–10");
+  }
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
