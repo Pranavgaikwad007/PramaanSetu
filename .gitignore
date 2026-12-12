@@ -1,0 +1,57 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+!backend/.env.example
+!blockchain/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Node / Frontend / Hardhat
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# Hardhat generated artifacts
+blockchain/artifacts/
+blockchain/cache/
+blockchain/typechain-types/
+
+# Python / Backend
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local databases, uploads & private medical documents
+*.db
+*.sqlite
+*.sqlite3
+*.enc
+uploads/
+storage/
+private_reports/
+medical-reports/
+
+# Logs & OS / IDE
+logs/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
