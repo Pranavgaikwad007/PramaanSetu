@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { AuthProvider } from "@/app/AuthContext";
 import { DevPreviewProvider } from "@/app/DevPreviewContext";
 import { ProtectedPortalRoute } from "@/components/layout/ProtectedPortalRoute";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
@@ -144,6 +145,11 @@ const PatientReportsPage = lazy(() =>
     default: m.PatientReportsPage,
   })),
 );
+const PatientRequestReportPage = lazy(() =>
+  import("@/pages/patient/PatientRequestReportPage").then((m) => ({
+    default: m.PatientRequestReportPage,
+  })),
+);
 const PatientReportDetailPage = lazy(() =>
   import("@/pages/patient/PatientPages").then((m) => ({
     default: m.PatientReportDetailPage,
@@ -174,6 +180,11 @@ const InstitutionDashboardPage = lazy(() =>
 const InstitutionPatientsPage = lazy(() =>
   import("@/pages/institution/InstitutionPages").then((m) => ({
     default: m.InstitutionPatientsPage,
+  })),
+);
+const InstitutionRequestsPage = lazy(() =>
+  import("@/pages/institution/InstitutionRequestsPage").then((m) => ({
+    default: m.InstitutionRequestsPage,
   })),
 );
 const InstitutionPatientDetailPage = lazy(() =>
@@ -384,6 +395,14 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/patient/request-report"
+          element={
+            <ProtectedPortalRoute portal="patient">
+              <PatientRequestReportPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
           path="/patient/reports/:reportId"
           element={
             <ProtectedPortalRoute portal="patient">
@@ -446,6 +465,14 @@ export function AppRoutes() {
           element={
             <ProtectedPortalRoute portal="institution">
               <InstitutionPatientsPage />
+            </ProtectedPortalRoute>
+          }
+        />
+        <Route
+          path="/institution/requests"
+          element={
+            <ProtectedPortalRoute portal="institution">
+              <InstitutionRequestsPage />
             </ProtectedPortalRoute>
           }
         />
@@ -673,13 +700,15 @@ export function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <DevPreviewProvider>
-          <ToastProvider>
-            <BrowserRouter>
-              <AppRoutes />
-            </BrowserRouter>
-          </ToastProvider>
-        </DevPreviewProvider>
+        <AuthProvider>
+          <DevPreviewProvider>
+            <ToastProvider>
+              <BrowserRouter>
+                <AppRoutes />
+              </BrowserRouter>
+            </ToastProvider>
+          </DevPreviewProvider>
+        </AuthProvider>
       </QueryClientProvider>
     </ErrorBoundary>
   );

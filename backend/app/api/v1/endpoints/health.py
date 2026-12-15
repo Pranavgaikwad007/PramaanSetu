@@ -1,23 +1,30 @@
-"""Health-check endpoint."""
+"""Health and readiness endpoints."""
 
-from datetime import UTC, datetime
-from typing import Annotated
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
-from fastapi import APIRouter, Depends
-
-from app.core.config import Settings, get_settings
-from app.schemas.health import HealthResponse
+from app.api.dependencies import AppSettings
+from app.schemas.health import HealthResponse, ReadinessResponse
+from app.services.health_service import build_health_response, evaluate_readiness
 
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health", response_model=HealthResponse, summary="Service health check")
-def health_check(settings: Annotated[Settings, Depends(get_settings)]) -> HealthResponse:
+@router.get("/health", response_model=HealthResponse, summary="Service liveness check")
+def health_check(settings: AppSettings) -> HealthResponse:
     """Return basic liveness status for the PramaanSetu backend."""
-    return HealthResponse(
-        status="ok",
-        service=settings.app_name,
-        version=settings.app_version,
-        environment=settings.environment,
-        timestamp=datetime.now(UTC),
-    )
+    return build_health_response(settings)
+
+
+@router.get(
+    "/ready",
+    response_model=ReadinessResponse,
+    responses={503: {"model": ReadinessResponse}},
+    summary="Service database readiness check",
+)
+def readiness_check(settings: AppSettings) -> ReadinessResponse | JSONResponse:
+    """Execute a live SELECT 1 check against PostgreSQL without exposing credentials."""
+    is_ready, payload = evaluate_readiness(settings)
+    if not is_ready:
+        return JSONResponse(status_code=503, content=payload.model_dump(mode="json"))
+    return payload

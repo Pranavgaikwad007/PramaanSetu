@@ -12,14 +12,16 @@ import {
   X,
 } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { useOptionalAuth } from "@/app/useAuth";
 import { useDevPreview } from "@/app/useDevPreview";
 import { PORTAL_NAV, type PortalKey } from "@/components/layout/portalNav";
 import { AuthenticationRequiredView } from "@/components/layout/ProtectedPortalRoute";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { DEV_USERS } from "@/fixtures/devFixtures";
 import { cn } from "@/lib/utils";
+import { portalApi } from "@/services/portalApi";
 import { getNotifications } from "@/services/pramaanService";
-import type { Notification } from "@/types/domain";
+import type { NotificationApiItem } from "@/types/api";
 
 const PORTAL_TO_USER_KEY: Record<PortalKey, keyof typeof DEV_USERS> = {
   patient: "PATIENT",
@@ -35,12 +37,14 @@ export function DashboardLayout({
   portal: PortalKey;
   children: ReactNode;
 }) {
+  const auth = useOptionalAuth();
   const { isDevPreviewAllowed } = useDevPreview();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState("");
+  const [liveNotifications, setLiveNotifications] = useState<NotificationApiItem[]>([]);
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
@@ -50,21 +54,70 @@ export function DashboardLayout({
     setProfileOpen(false);
   }, [pathname]);
 
-  // Production build guard: never allow dev preview bypasses in production builds
-  if (!isDevPreviewAllowed) {
+  useEffect(() => {
+    if (!auth?.user) return;
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const items = await portalApi.getMyNotifications();
+        if (active) setLiveNotifications(items);
+      } catch {
+        // Non-blocking header poll
+      }
+    };
+    void loadNotifications();
+    const timer = window.setInterval(() => {
+      void loadNotifications();
+    }, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [auth?.user]);
+
+  // Production / real-auth guard: never show fixtures if unauthenticated unless explicit Vitest dev preview
+  if (!auth?.user && !isDevPreviewAllowed) {
     return <AuthenticationRequiredView portal={portal} />;
   }
 
-  // Strictly derived from the portal boundary — no client-side role switching.
-  const activeUser = DEV_USERS[PORTAL_TO_USER_KEY[portal]];
+  const realUser = auth?.user ?? null;
+  const activeUser = realUser
+    ? {
+        fullName: realUser.full_name,
+        email: realUser.email,
+        primaryRole: realUser.primary_role,
+      }
+    : DEV_USERS[PORTAL_TO_USER_KEY[portal]];
+
   const navItems = PORTAL_NAV[portal];
-  const notifications: Notification[] = getNotifications().filter((n) => {
-    if (portal === "patient") return n.recipientRole === "PATIENT";
-    if (portal === "institution") return n.recipientRole === "INSTITUTION_ADMIN";
-    if (portal === "doctor") return n.recipientRole === "DOCTOR";
-    return n.recipientRole === "SUPER_ADMIN";
-  });
+  const notifications = realUser
+    ? liveNotifications.map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        isRead: n.is_read,
+      }))
+    : getNotifications()
+        .filter((n) => {
+          if (portal === "patient") return n.recipientRole === "PATIENT";
+          if (portal === "institution") return n.recipientRole === "INSTITUTION_ADMIN";
+          if (portal === "doctor") return n.recipientRole === "DOCTOR";
+          return n.recipientRole === "SUPER_ADMIN";
+        })
+        .map((n) => ({
+          id: n.id,
+          title: n.title,
+          body: n.body,
+          isRead: n.isRead,
+        }));
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const handleLogout = async () => {
+    if (auth?.logout) {
+      await auth.logout();
+    }
+    navigate(`/${portal}/login`, { replace: true });
+  };
 
   const handleQuickSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,21 +140,23 @@ export function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-cloud flex flex-col">
-      {/* Static Development Fixture Notice (compiled out in production builds; no role switching) */}
-      <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
-          <p className="font-medium">
-            <span className="mr-1.5 inline-block rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-              Dev Preview
+      {/* Static Development Fixture Notice (only shown in unauthenticated unit/dev preview, never to authenticated users) */}
+      {!realUser ? (
+        <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
+            <p className="font-medium">
+              <span className="mr-1.5 inline-block rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                Dev Preview
+              </span>
+              Synthetic {portal} fixture data active. Real server-side authentication and
+              database integration are pending Phases 2–3.
+            </p>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+              Independent Workspace: {portal}
             </span>
-            Synthetic {portal} fixture data active. Real server-side authentication and
-            database integration are pending Phases 2–3.
-          </p>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-            Independent Workspace: {portal}
-          </span>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="flex flex-1">
         {/* Desktop Collapsible Sidebar */}
@@ -275,15 +330,21 @@ export function DashboardLayout({
                       <span className="text-xs text-royal">{unreadCount} unread</span>
                     </div>
                     <div className="max-h-64 space-y-2 overflow-y-auto">
-                      {notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className="rounded-xl bg-cloud p-2.5 text-xs text-charcoal/85"
-                        >
-                          <p className="font-semibold text-navy">{n.title}</p>
-                          <p className="mt-0.5 text-charcoal/70">{n.body}</p>
-                        </div>
-                      ))}
+                      {notifications.length === 0 ? (
+                        <p className="rounded-xl bg-cloud p-3 text-center text-xs text-charcoal/65">
+                          No notifications recorded yet.
+                        </p>
+                      ) : (
+                        notifications.map((n) => (
+                          <div
+                            key={n.id}
+                            className="rounded-xl bg-cloud p-2.5 text-xs text-charcoal/85"
+                          >
+                            <p className="font-semibold text-navy">{n.title}</p>
+                            <p className="mt-0.5 text-charcoal/70">{n.body}</p>
+                          </div>
+                        ))
+                      )}
                     </div>
                     <Link
                       to={`/${portal === "admin" ? "admin/security" : `${portal}/notifications`}`}
@@ -336,13 +397,14 @@ export function DashboardLayout({
                         <Settings className="h-4 w-4 text-royal" />
                         Portal Settings
                       </Link>
-                      <Link
-                        to={`/${portal}/login`}
-                        className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-charcoal/85 hover:bg-periwinkle/20"
+                      <button
+                        type="button"
+                        onClick={() => void handleLogout()}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-charcoal/85 hover:bg-periwinkle/20 cursor-pointer"
                       >
                         <LogOut className="h-4 w-4 text-charcoal/65" />
-                        Sign Out / Return to Login
-                      </Link>
+                        Sign Out
+                      </button>
                     </div>
                   </div>
                 ) : null}

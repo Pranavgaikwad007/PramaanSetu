@@ -39,6 +39,11 @@ export const PORTAL_NAV: Record<PortalKey, PortalNavItem[]> = {
       icon: <FileText className="h-4 w-4" />,
     },
     {
+      label: "Request Report",
+      to: "/patient/request-report",
+      icon: <FilePlus2 className="h-4 w-4" />,
+    },
+    {
       label: "Shared Access",
       to: "/patient/shared",
       icon: <Share2 className="h-4 w-4" />,
@@ -74,6 +79,11 @@ export const PORTAL_NAV: Record<PortalKey, PortalNavItem[]> = {
       label: "Patients",
       to: "/institution/patients",
       icon: <Users className="h-4 w-4" />,
+    },
+    {
+      label: "Report Requests",
+      to: "/institution/requests",
+      icon: <FileCheck2 className="h-4 w-4" />,
     },
     {
       label: "Issued Reports",

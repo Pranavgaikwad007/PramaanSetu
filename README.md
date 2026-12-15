@@ -4,7 +4,7 @@
 
 PramaanSetu is a blockchain-backed medical report verification and consent-driven sharing platform. It enables verified hospitals and diagnostic laboratories to issue encrypted medical reports anchored by privacy-preserving cryptographic commitments, patients to manage and share records through explicit time-bound consent, doctors to access authorized reports, and independent verifiers to verify document integrity and issuer authenticity without exposing confidential patient information.
 
-> **Current Stage:** Phase 0, Phase 1, and Phase 1.1 completed; frontend deployed on Vercel. Backend persistence, authentication, encryption workflows, and production smart contracts are planned for Phases 2–10 (see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)).
+> **Current Stage:** Phase 0, Phase 1, Phase 1.1, and Phase 2 (Backend & Database Integration) completed. Authentication (`Phase 3`), report encryption/issuance (`Phase 4`), blockchain integration (`Phase 5`), live verification (`Phase 6`), and sharing (`Phase 7`) are scheduled next (see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)).
 
 ## Live Production Frontend
 
@@ -91,15 +91,32 @@ cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Health check & API docs:
+Health check, database readiness & API docs:
+- `GET http://127.0.0.1:8000/health`
 - `GET http://127.0.0.1:8000/api/v1/health`
+- `GET http://127.0.0.1:8000/api/v1/ready` (runs live `SELECT 1` probe against configured PostgreSQL)
 - `GET http://127.0.0.1:8000/docs`
 
-Run backend lint and smoke tests:
+Alembic database migrations & safe rollback (`cd backend`):
 
 ```powershell
-backend\.venv\Scripts\python.exe -m ruff check backend\app backend\tests
-backend\.venv\Scripts\python.exe -m pytest backend\tests
+.\.venv\Scripts\alembic.exe current
+.\.venv\Scripts\alembic.exe upgrade head
+# Non-production recovery rollback of the latest revision only:
+.\.venv\Scripts\alembic.exe downgrade -1
+```
+
+Environment variables (`backend/.env.example`, never commit secrets):
+- `DATABASE_URL` / optional `MIGRATION_DATABASE_URL` (`postgresql+psycopg://...`, `DATABASE_SSL_MODE=require` or `verify-full` + `DATABASE_SSL_ROOT_CERT`)
+- `CORS_ORIGINS` (`["http://localhost:5173","https://pramaansetu-frontend.vercel.app"]`)
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
+- Private storage buckets: `SUPABASE_REPORTS_BUCKET=medical-reports`, `SUPABASE_VERIFICATION_BUCKET=institution-verification`
+
+Run backend lint and isolated test suite (`cd backend`):
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m pytest -v
 ```
 
 ### 3. Blockchain (`http://127.0.0.1:8545`)
@@ -140,3 +157,4 @@ npx.cmd --prefix blockchain hardhat run scripts/deploy-smoke.ts --network localh
 - [Phase 1 Completion Report](docs/PHASE_1_COMPLETION_REPORT.md)
 - [Phase 1.1 Completion Report](docs/PHASE_1_1_COMPLETION_REPORT.md)
 - [Vercel Deployment Report](docs/VERCEL_DEPLOYMENT_REPORT.md)
+- [Phase 2 Completion Report](docs/PHASE_2_COMPLETION_REPORT.md)

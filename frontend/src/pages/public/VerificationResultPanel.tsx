@@ -145,7 +145,9 @@ export function VerificationResultPanel({ result }: { result: VerificationResult
               {result.issuerTrusted === null
                 ? "Unknown"
                 : result.issuerTrusted
-                  ? "Authorized Institution (Fixture)"
+                  ? result.isDevelopmentFixture
+                    ? "Authorized Institution (Fixture)"
+                    : "Approved & Trusted Institution"
                   : "Not Trusted / Suspended"}
             </dd>
           </div>
@@ -160,11 +162,13 @@ export function VerificationResultPanel({ result }: { result: VerificationResult
           </div>
 
           <div className="rounded-xl bg-cloud p-3">
-            <dt className="text-xs text-charcoal/60">Blockchain Network & Reference</dt>
+            <dt className="text-xs text-charcoal/60">Blockchain Anchoring Status</dt>
             <dd className="mt-1 font-mono text-xs text-navy">
               {result.blockchainNetwork
                 ? `${result.blockchainNetwork} • ${result.transactionReference}`
-                : "—"}
+                : result.blockchainStatus
+                  ? `${result.blockchainStatus} (Off-chain cryptographic verification active)`
+                  : "—"}
             </dd>
           </div>
 
@@ -189,7 +193,9 @@ export function VerificationResultPanel({ result }: { result: VerificationResult
             {result.expectedDocumentHash ? (
               <>
                 <p className="mt-2 font-semibold text-navy">
-                  Registered Fixture Commitment Digest:
+                  {result.isDevelopmentFixture
+                    ? "Registered Fixture Commitment Digest:"
+                    : "Registered Report SHA-256 Digest:"}
                 </p>
                 <p className="mt-1 break-all font-mono text-charcoal/85">
                   {result.expectedDocumentHash}
