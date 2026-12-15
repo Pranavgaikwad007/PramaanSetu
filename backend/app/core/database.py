@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from collections.abc import Generator
 from dataclasses import dataclass
@@ -11,7 +12,7 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ServiceUnavailableError
@@ -43,6 +44,18 @@ def build_engine(database_url: str, settings: Settings | None = None) -> Engine:
             cursor.close()
 
         return engine
+
+    if os.getenv("VERCEL") or cfg.database_pool_size <= 0:
+        return create_engine(
+            database_url,
+            poolclass=NullPool,
+            pool_pre_ping=True,
+            connect_args={
+                "connect_timeout": cfg.database_connect_timeout,
+                "options": f"-c statement_timeout={cfg.database_statement_timeout_ms}",
+            },
+            future=True,
+        )
 
     return create_engine(
         database_url,

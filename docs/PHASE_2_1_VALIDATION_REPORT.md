@@ -18,14 +18,19 @@
   6. `report_versions` immutable column overwrite/deletion blocking via `trg_report_versions_prevent_overwrite` (while permitting `anchor_status` state updates).
   7. Non-privileged runtime role boundaries (`SET LOCAL ROLE pramaansetu_runtime`, `rolbypassrls = false`, deny-by-default RLS returning 0 rows, DDL rejection).
   8. Built-in safety guard refusing execution if `TEST_DATABASE_URL` points to any `supabase.co` or `supabase.com` host.
-- **Actual Execution Result on This Host**: **`3 skipped`** (`Isolated PostgreSQL TEST_DATABASE_URL not configured (no local PostgreSQL/Docker/WSL instance available).`).
-- **Environment Blocker & Required Setup**:
-  - Inspected Windows host: `C:\Program Files\PostgreSQL` does not exist; `docker`, `podman`, `psql`, `pg_ctl`, `initdb` are not installed; `wsl --list --verbose` confirmed WSL is not installed; and administrator elevation/container engine is not present in this session.
-  - Because destructive tests must never run against the main Supabase database, PostgreSQL integration tests cannot execute locally until an isolated PostgreSQL instance is started and `TEST_DATABASE_URL` is exported, for example:
-    ```powershell
-    docker run --name pramaansetu-pg-test -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=pramaansetu_test -p 5433:5432 -d postgres:16
-    $env:TEST_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pramaansetu_test"
-    cd backend; .\.venv\Scripts\python.exe -m pytest tests\test_postgres_integration.py -v
+- **Actual Execution Results**:
+  - **Local Windows Host (`backend/tests/test_postgres_integration.py`)**: `3 skipped` because no local PostgreSQL, Docker, or WSL runtime is installed on this Windows machine.
+  - **GitHub Actions CI (`ubuntu-latest` + `postgres:17` isolated service container, `REQUIRE_POSTGRES_TESTS=1`)**: **PASS (`completed` / `success`)** on branch `validate/phase2-1-postgres-ci` (commit `d0154a7`):
+    - Workflow Run URL: `https://github.com/Pranavgaikwad007/PramaanSetu/actions/runs/48975715308`
+    - Job `PostgreSQL 17 Integration Tests`: **success** — `Initialize containers` (Postgres 17 with `ci_user` / `pramaansetu_ci_test`) and `Run isolated PostgreSQL integration tests (fail if skipped)` both succeeded (`tests >= 3, skipped == 0, failures == 0, errors == 0` verified by CI assertion).
+    - Job `Backend Checks`: **success** (`ruff check app tests`, `pytest`)
+    - Job `Frontend Checks`: **success** (`typecheck`, `lint`, `test`, `build`)
+    - Job `Blockchain Checks`: **success** (`typecheck`, `compile`, `test`)
+  - **Local Docker Blocker Note (Preserved)**: Do not attempt local Docker/WSL/PostgreSQL installation on this Windows host; use the isolated GitHub Actions `postgres:17` CI job (`REQUIRE_POSTGRES_TESTS=1`) as the verified PostgreSQL integration runner:
+    ```yaml
+    # Triggered via .github/workflows/ci.yml on push to validate/**, main, master
+    TEST_DATABASE_URL: postgresql+psycopg://ci_user:ci_only_test_password@127.0.0.1:5432/pramaansetu_ci_test
+    REQUIRE_POSTGRES_TESTS: "1"
     ```
 
 ---
@@ -115,7 +120,9 @@ Verified directly against live Supabase PostgreSQL (`0003_phase2_1_hardening (he
 | Check | Command | Actual Result |
 | --- | --- | --- |
 | Backend Ruff | `.\.venv\Scripts\python.exe -m ruff check app tests` | **PASS** (`All checks passed!`, 0 errors) |
-| Backend Pytest | `.\.venv\Scripts\python.exe -m pytest -v -rs` | **34 passed, 3 skipped** (`12.12s`); 3 tests in `test_postgres_integration.py` skipped cleanly due to missing isolated local PostgreSQL/Docker (`TEST_DATABASE_URL` unset) |
+| Backend Pytest (Local Windows) | `.\.venv\Scripts\python.exe -m pytest -v -rs` | **34 passed, 3 skipped** (`15.63s`); `test_postgres_integration.py` skipped locally without `TEST_DATABASE_URL` |
+| GitHub Actions `PostgreSQL 17 Integration Tests` | `pytest tests/test_postgres_integration.py -v -rs --junitxml=pg-junit.xml` (`postgres:17`, `REQUIRE_POSTGRES_TESTS=1`) | **PASS** (`completed` / `success`, `tests >= 3, skipped == 0` verified in [Run 48975715308](https://github.com/Pranavgaikwad007/PramaanSetu/actions/runs/48975715308)) |
+| GitHub Actions Full CI (`frontend`, `backend`, `blockchain`, `postgres-integration`) | Triggered on push to `validate/phase2-1-postgres-ci` (`d0154a7`) | **PASS** (`4/4` jobs `success`) |
 | Live Alembic Revision | `.\.venv\Scripts\alembic.exe current` (Supabase) | **PASS** (`0003_phase2_1_hardening (head)`) |
 | Frontend Prettier | `npm.cmd --prefix frontend run format:check` | **PASS** |
 | Frontend TypeScript | `npm.cmd --prefix frontend run typecheck` | **PASS** (`tsc -b --noEmit` exit 0) |
@@ -128,9 +135,9 @@ Verified directly against live Supabase PostgreSQL (`0003_phase2_1_hardening (he
 
 ## 7. Remaining Blockers & Phase 3 Readiness Assessment
 
-- **Blockers / Open Items Requiring Owner Action**:
-  1. **Isolated PostgreSQL Host**: Run `test_postgres_integration.py` against a local Docker `postgres:16` container or CI PostgreSQL service (`TEST_DATABASE_URL` pointing to a non-Supabase DB) so those 3 real PostgreSQL integration tests execute end-to-end.
-  2. **Restricted Runtime Role Cutover**: Provision a restricted login user inheriting `pramaansetu_runtime` and separate `DATABASE_URL` vs `MIGRATION_DATABASE_URL` in `backend/.env` before deploying the backend to Render/Railway.
-  3. **Full TLS Server Identity (`verify-full`)**: Download Supabase's official `prod-ca-2021.crt` CA file from Supabase Dashboard and configure `DATABASE_SSL_MODE=verify-full` + `DATABASE_SSL_ROOT_CERT`.
+- **Completed Integration Validation**: All 3 tests in [test_postgres_integration.py](file:///c:/Users/PRANAV%20GAIKWAD/OneDrive/Desktop/PramaanSetu/backend/tests/test_postgres_integration.py) executed and passed without skips against an isolated `postgres:17` service container in GitHub Actions ([Run 48975715308](https://github.com/Pranavgaikwad007/PramaanSetu/actions/runs/48975715308)).
+- **Remaining Pending Operational Tasks (Pre-Production / Owner Action)**:
+  1. **Restricted Runtime Role Cutover**: Provision a restricted Supabase login user inheriting `pramaansetu_runtime` and separate `DATABASE_URL` vs `MIGRATION_DATABASE_URL` in `backend/.env` before deploying the backend.
+  2. **Full TLS Server Identity (`verify-full`)**: Download Supabase's official `prod-ca-2021.crt` CA file from Supabase Dashboard and configure `DATABASE_SSL_MODE=verify-full` + `DATABASE_SSL_ROOT_CERT`.
 - **Phase 3 Readiness**:
-  **READY FOR PHASE 3 (Authentication & RBAC)** from an architecture, schema (`0003_phase2_1_hardening`), RLS, private storage, and readiness perspective, with the above 3 operational hardening actions documented for isolated CI/deployment completion.
+  **READY FOR PHASE 3 (Authentication & RBAC)** — Phase 2 and Phase 2.1 backend, Alembic migrations (`0003_phase2_1_hardening`), deny-by-default RLS, private storage, and isolated PostgreSQL 17 CI integration tests are verified on branch `validate/phase2-1-postgres-ci` (leaving `main` and `v0.1.1` untouched pending manual review).

@@ -9,7 +9,11 @@ import {
   DEV_TRANSACTIONS,
 } from "@/fixtures/devFixtures";
 import { computeFileSha256 } from "@/lib/crypto";
-import { BackendIntegrationPendingError } from "@/services/apiClient";
+import {
+  BackendIntegrationPendingError,
+  IS_BACKEND_CONFIGURED,
+} from "@/services/apiClient";
+import { portalApi } from "@/services/portalApi";
 import type {
   AccessRequest,
   AuditEvent,
@@ -97,9 +101,51 @@ export async function lookupVerificationById(rawId: string): Promise<Verificatio
       blockchainNetwork: null,
       transactionReference: null,
       isDevelopmentFixture: IS_DEV_FIXTURE_MODE,
-      message:
-        "Live blockchain verification service is awaiting Phase 5–6 backend deployment.",
+      message: "Live blockchain verification service is temporarily unavailable.",
     };
+  }
+
+  if (IS_BACKEND_CONFIGURED) {
+    try {
+      const apiRes = await portalApi.publicVerifyById(verificationId, "ID_LOOKUP");
+      return {
+        verdict: apiRes.verdict as VerificationResult["verdict"],
+        verificationId: apiRes.verification_id,
+        checkedAt: apiRes.checked_at,
+        documentHashChecked: apiRes.document_hash_checked,
+        expectedDocumentHash: apiRes.expected_document_hash,
+        fileIntegrityChecked: apiRes.file_integrity_checked,
+        issuerName: apiRes.issuer_name,
+        issuerTrusted: apiRes.issuer_trusted,
+        reportCategory: apiRes.report_category,
+        reportVersion: apiRes.report_version,
+        issuedAt: apiRes.issued_at,
+        blockchainNetwork: apiRes.blockchain_network,
+        transactionReference: apiRes.transaction_reference,
+        blockchainStatus: apiRes.blockchain_status,
+        isDevelopmentFixture: false,
+        message: apiRes.message,
+      };
+    } catch {
+      return {
+        verdict: "NETWORK_ERROR",
+        verificationId,
+        checkedAt,
+        documentHashChecked: null,
+        expectedDocumentHash: null,
+        fileIntegrityChecked: false,
+        issuerName: null,
+        issuerTrusted: null,
+        reportCategory: null,
+        reportVersion: null,
+        issuedAt: null,
+        blockchainNetwork: null,
+        transactionReference: null,
+        isDevelopmentFixture: false,
+        message:
+          "Unable to contact the PramaanSetu verification service right now. Check connection and retry.",
+      };
+    }
   }
 
   if (!IS_DEV_FIXTURE_MODE) {
@@ -263,7 +309,56 @@ export async function verifyReportFileAgainstId(
   rawId: string,
   file: File,
 ): Promise<VerificationResult> {
+  const verificationId = rawId.trim().toUpperCase();
   const computedHash = await computeFileSha256(file);
+
+  if (IS_BACKEND_CONFIGURED) {
+    try {
+      const apiRes = await portalApi.publicVerifyByFile(
+        verificationId,
+        file,
+        "FILE_UPLOAD",
+      );
+      return {
+        verdict: apiRes.verdict as VerificationResult["verdict"],
+        verificationId: apiRes.verification_id,
+        checkedAt: apiRes.checked_at,
+        documentHashChecked: apiRes.document_hash_checked ?? computedHash,
+        expectedDocumentHash: apiRes.expected_document_hash,
+        fileIntegrityChecked: apiRes.file_integrity_checked,
+        issuerName: apiRes.issuer_name,
+        issuerTrusted: apiRes.issuer_trusted,
+        reportCategory: apiRes.report_category,
+        reportVersion: apiRes.report_version,
+        issuedAt: apiRes.issued_at,
+        blockchainNetwork: apiRes.blockchain_network,
+        transactionReference: apiRes.transaction_reference,
+        blockchainStatus: apiRes.blockchain_status,
+        isDevelopmentFixture: false,
+        message: apiRes.message,
+      };
+    } catch {
+      return {
+        verdict: "NETWORK_ERROR",
+        verificationId,
+        checkedAt: new Date().toISOString(),
+        documentHashChecked: computedHash,
+        expectedDocumentHash: null,
+        fileIntegrityChecked: false,
+        issuerName: null,
+        issuerTrusted: null,
+        reportCategory: null,
+        reportVersion: null,
+        issuedAt: null,
+        blockchainNetwork: null,
+        transactionReference: null,
+        isDevelopmentFixture: false,
+        message:
+          "Unable to reach the verification service while comparing file integrity. Retry shortly.",
+      };
+    }
+  }
+
   const baseLookup = await lookupVerificationById(rawId);
 
   if (

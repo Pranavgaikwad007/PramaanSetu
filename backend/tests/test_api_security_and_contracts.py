@@ -46,8 +46,8 @@ def test_public_verification_and_share_links_do_not_fake_results(
     api_client: TestClient,
 ) -> None:
     verify_resp = api_client.get("/api/v1/verify/PS-DEMO-2026-001")
-    assert verify_resp.status_code == 501
-    assert verify_resp.json()["error"]["code"] == "VERIFICATION_ENGINE_PENDING"
+    assert verify_resp.status_code == 200
+    assert verify_resp.json()["verdict"] == "REPORT_NOT_FOUND"
 
     share_resp = api_client.get("/api/v1/shares/token/some-random-token")
     assert share_resp.status_code == 501

@@ -82,6 +82,11 @@ export function PublicLayout({
 
           {/* Desktop Auth CTAs */}
           <div className="hidden items-center gap-2.5 lg:flex">
+            <Link to="/admin/login">
+              <Button variant="outline" size="sm" className="rounded-full px-4">
+                Admin Login
+              </Button>
+            </Link>
             <Link to="/sign-in">
               <Button variant="ghost" size="sm" className="rounded-full px-4">
                 Sign In
@@ -132,15 +137,22 @@ export function PublicLayout({
                 </NavLink>
               ))}
             </nav>
-            <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-navy/10 pt-4">
-              <Link to="/sign-in" className="w-full">
-                <Button variant="outline" className="w-full">
-                  Sign In
-                </Button>
-              </Link>
-              <Link to="/get-started" className="w-full">
-                <Button variant="primary" className="w-full">
-                  Get Started
+            <div className="mt-4 space-y-2.5 border-t border-navy/10 pt-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link to="/sign-in" className="w-full">
+                  <Button variant="outline" className="w-full">
+                    Sign In
+                  </Button>
+                </Link>
+                <Link to="/get-started" className="w-full">
+                  <Button variant="primary" className="w-full">
+                    Get Started
+                  </Button>
+                </Link>
+              </div>
+              <Link to="/admin/login" className="block w-full">
+                <Button variant="ghost" className="w-full border border-navy/15">
+                  Admin Login
                 </Button>
               </Link>
             </div>

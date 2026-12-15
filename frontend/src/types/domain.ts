@@ -217,6 +217,7 @@ export interface VerificationResult {
   issuedAt: string | null;
   blockchainNetwork: string | null;
   transactionReference: string | null;
+  blockchainStatus?: string;
   isDevelopmentFixture: boolean;
   message: string;
 }

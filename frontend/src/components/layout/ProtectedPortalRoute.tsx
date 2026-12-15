@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
-import { Link } from "react-router";
-import { useDevPreview } from "@/app/useDevPreview";
+import { Link, Navigate } from "react-router";
+import { useOptionalAuth } from "@/app/useAuth";
 import type { PortalKey } from "@/components/layout/portalNav";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/States";
 
 export function AuthenticationRequiredView({ portal }: { portal: PortalKey }) {
   return (
@@ -16,8 +17,8 @@ export function AuthenticationRequiredView({ portal }: { portal: PortalKey }) {
           Authentication Required
         </h1>
         <p className="mt-2 text-sm text-charcoal/75">
-          Development portal preview is disabled in production builds. Server-side
-          Supabase authentication is scheduled for Phase 3.
+          Sign in with your verified PramaanSetu credentials to access the {portal}{" "}
+          workspace. Development preview bypasses remain disabled.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link to={`/${portal}/login`}>
@@ -39,9 +40,25 @@ export function ProtectedPortalRoute({
   portal: PortalKey;
   children: ReactNode;
 }) {
-  const { isDevPreviewAllowed } = useDevPreview();
-  if (!isDevPreviewAllowed) {
+  const auth = useOptionalAuth();
+
+  if (auth?.isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4 p-8">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (!auth?.user) {
     return <AuthenticationRequiredView portal={portal} />;
   }
+
+  if (auth.user.portal !== portal) {
+    return <Navigate to={auth.user.redirect_path} replace />;
+  }
+
   return <>{children}</>;
 }

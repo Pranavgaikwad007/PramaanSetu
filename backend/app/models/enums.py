@@ -153,3 +153,15 @@ class AuditOutcome(StrEnum):
     SUCCESS = "SUCCESS"
     DENIED = "DENIED"
     FAILURE = "FAILURE"
+
+
+class ReportRequestStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    FULFILLED = "FULFILLED"
+    REJECTED = "REJECTED"
+
+
+class ReportAccessEventType(StrEnum):
+    VIEW = "VIEW"
+    DOWNLOAD = "DOWNLOAD"

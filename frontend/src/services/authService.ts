@@ -1,10 +1,23 @@
-import { BackendIntegrationPendingError } from "@/services/apiClient";
-import type { InstitutionApprovalStatus, User, UserRole } from "@/types/domain";
+import {
+  apiRequest,
+  clearStoredSession,
+  getStoredAccessToken,
+  setStoredSessionTokens,
+} from "@/services/apiClient";
+import type {
+  AuthenticatedUserSummary,
+  AuthSessionApiResponse,
+  DoctorVerificationStatusApi,
+  InstitutionApprovalStatusApi,
+  InstitutionTypeApi,
+  PortalKey,
+} from "@/types/api";
 
 export interface AuthSession {
   accessToken: string;
-  expiresAt: string;
-  userId: string;
+  refreshToken: string | null;
+  expiresIn: number | null;
+  user: AuthenticatedUserSummary;
 }
 
 export interface RegisterCredentials {
@@ -13,78 +26,238 @@ export interface RegisterCredentials {
   mobileNumber: string;
   password: string;
   intendedOnboardingRole: "PATIENT" | "DOCTOR" | "INSTITUTION_REP";
+  medicalRegistrationNumber?: string;
+  registeringCouncil?: string;
+  specialization?: string;
+  affiliatedInstitutionName?: string;
+  institutionName?: string;
+  institutionType?: InstitutionTypeApi;
+  officialEmail?: string;
+  institutionContactNumber?: string;
+  registrationNumber?: string;
+  addressSummary?: string;
+  representativeDesignation?: string;
 }
 
 export interface LoginCredentials {
   email: string;
   password: string;
   mfaCode?: string;
+  expectedPortal?: PortalKey;
 }
 
 export interface DoctorVerificationRecord {
-  status: "UNVERIFIED" | "PENDING_VERIFICATION" | "VERIFIED" | "REJECTED";
+  status: DoctorVerificationStatusApi;
   medicalRegistrationNumber?: string;
   registeringCouncil?: string;
 }
 
-export interface AuthServiceInterface {
-  register(payload: RegisterCredentials): Promise<{ requiresEmailVerification: boolean }>;
-  login(payload: LoginCredentials): Promise<AuthSession>;
-  verifyEmail(tokenHash: string): Promise<void>;
-  requestPasswordRecovery(email: string): Promise<void>;
-  resetPassword(newPassword: string): Promise<void>;
-  getSession(): Promise<AuthSession | null>;
-  logout(): Promise<void>;
-  getVerifiedUserProfile(): Promise<User>;
-  getServerAuthorizedRole(): Promise<UserRole>;
-  getInstitutionApprovalStatus(): Promise<InstitutionApprovalStatus>;
-  getDoctorVerificationStatus(): Promise<DoctorVerificationRecord>;
-  verifyAdminMfa(totpCode: string): Promise<boolean>;
+function persistAuthResponse(res: AuthSessionApiResponse): void {
+  if (res.access_token) {
+    setStoredSessionTokens(res.access_token, res.refresh_token, res.user);
+  }
 }
 
-/**
- * Centralized Phase 3 authentication boundary for Supabase Auth + FastAPI RBAC.
- * All roles share a single identity provider and database; role selection in UI
- * is purely an onboarding/navigation choice, never proof of authorization.
- */
-export const authService: AuthServiceInterface = {
-  async register() {
-    throw new BackendIntegrationPendingError("User registration", "Phase 3");
+export const authService = {
+  async registerPatient(payload: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+  }): Promise<AuthSessionApiResponse> {
+    const res = await apiRequest<AuthSessionApiResponse>(
+      "/api/v1/auth/register/patient",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          full_name: payload.fullName,
+          email: payload.email,
+          phone: payload.phone,
+          password: payload.password,
+        }),
+      },
+    );
+    persistAuthResponse(res);
+    return res;
   },
-  async login() {
-    throw new BackendIntegrationPendingError("User authentication", "Phase 3");
+
+  async registerDoctor(payload: {
+    fullName: string;
+    email: string;
+    phone: string;
+    medicalRegistrationNumber: string;
+    registeringCouncil: string;
+    specialization: string;
+    affiliatedInstitutionName?: string;
+    password: string;
+  }): Promise<AuthSessionApiResponse> {
+    const res = await apiRequest<AuthSessionApiResponse>("/api/v1/auth/register/doctor", {
+      method: "POST",
+      body: JSON.stringify({
+        full_name: payload.fullName,
+        email: payload.email,
+        phone: payload.phone,
+        medical_registration_number: payload.medicalRegistrationNumber,
+        registering_council: payload.registeringCouncil,
+        specialization: payload.specialization,
+        affiliated_institution_name: payload.affiliatedInstitutionName || null,
+        password: payload.password,
+      }),
+    });
+    persistAuthResponse(res);
+    return res;
   },
-  async verifyEmail() {
-    throw new BackendIntegrationPendingError("Email verification", "Phase 3");
+
+  async registerInstitution(payload: {
+    institutionName: string;
+    institutionType: InstitutionTypeApi;
+    officialEmail: string;
+    contactNumber: string;
+    registrationNumber: string;
+    addressSummary: string;
+    representativeName: string;
+    representativeDesignation: string;
+    representativeEmail: string;
+    representativePhone: string;
+    password: string;
+  }): Promise<AuthSessionApiResponse> {
+    const res = await apiRequest<AuthSessionApiResponse>(
+      "/api/v1/auth/register/institution",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          institution_name: payload.institutionName,
+          institution_type: payload.institutionType,
+          official_email: payload.officialEmail,
+          contact_number: payload.contactNumber,
+          registration_number: payload.registrationNumber,
+          address_summary: payload.addressSummary,
+          representative_name: payload.representativeName,
+          representative_designation: payload.representativeDesignation,
+          representative_email: payload.representativeEmail,
+          representative_phone: payload.representativePhone,
+          password: payload.password,
+        }),
+      },
+    );
+    persistAuthResponse(res);
+    return res;
   },
-  async requestPasswordRecovery() {
-    throw new BackendIntegrationPendingError("Password recovery", "Phase 3");
+
+  async register(payload: RegisterCredentials): Promise<AuthSessionApiResponse> {
+    if (payload.intendedOnboardingRole === "PATIENT") {
+      return this.registerPatient({
+        fullName: payload.fullName,
+        email: payload.email,
+        phone: payload.mobileNumber,
+        password: payload.password,
+      });
+    }
+    if (payload.intendedOnboardingRole === "DOCTOR") {
+      return this.registerDoctor({
+        fullName: payload.fullName,
+        email: payload.email,
+        phone: payload.mobileNumber,
+        medicalRegistrationNumber: payload.medicalRegistrationNumber ?? "",
+        registeringCouncil: payload.registeringCouncil ?? "",
+        specialization: payload.specialization ?? "",
+        affiliatedInstitutionName: payload.affiliatedInstitutionName,
+        password: payload.password,
+      });
+    }
+    return this.registerInstitution({
+      institutionName: payload.institutionName ?? "",
+      institutionType: payload.institutionType ?? "HOSPITAL",
+      officialEmail: payload.officialEmail ?? payload.email,
+      contactNumber: payload.institutionContactNumber ?? payload.mobileNumber,
+      registrationNumber: payload.registrationNumber ?? "",
+      addressSummary: payload.addressSummary ?? "",
+      representativeName: payload.fullName,
+      representativeDesignation:
+        payload.representativeDesignation ?? "Authorized Representative",
+      representativeEmail: payload.email,
+      representativePhone: payload.mobileNumber,
+      password: payload.password,
+    });
   },
-  async resetPassword() {
-    throw new BackendIntegrationPendingError("Password reset", "Phase 3");
+
+  async login(payload: LoginCredentials): Promise<AuthSessionApiResponse> {
+    const res = await apiRequest<AuthSessionApiResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email: payload.email,
+        password: payload.password,
+        expected_portal: payload.expectedPortal ?? null,
+      }),
+    });
+    persistAuthResponse(res);
+    return res;
   },
-  async getSession() {
-    return null;
+
+  async requestPasswordRecovery(email: string): Promise<void> {
+    await apiRequest("/api/v1/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
   },
-  async logout() {
-    throw new BackendIntegrationPendingError("Session logout", "Phase 3");
-  },
-  async getVerifiedUserProfile() {
-    throw new BackendIntegrationPendingError(
-      "Verified user profile retrieval",
-      "Phase 3",
+
+  async resetPassword(newPassword: string): Promise<void> {
+    void newPassword;
+    throw new Error(
+      "Password reset callbacks are handled directly via the verification email recovery link.",
     );
   },
-  async getServerAuthorizedRole() {
-    throw new BackendIntegrationPendingError("Server-side role authorization", "Phase 3");
+
+  async getSessionUser(): Promise<AuthenticatedUserSummary | null> {
+    const token = getStoredAccessToken();
+    if (!token) return null;
+    try {
+      const user = await apiRequest<AuthenticatedUserSummary>("/api/v1/auth/session");
+      setStoredSessionTokens(
+        getStoredAccessToken(),
+        localStorage.getItem("pramaansetu_refresh_token"),
+        user,
+      );
+      return user;
+    } catch {
+      clearStoredSession();
+      return null;
+    }
   },
-  async getInstitutionApprovalStatus() {
-    throw new BackendIntegrationPendingError("Institution approval status", "Phase 3");
+
+  async logout(): Promise<void> {
+    try {
+      if (getStoredAccessToken()) {
+        await apiRequest("/api/v1/auth/logout", { method: "POST" });
+      }
+    } catch {
+      // Clear local session regardless of network failure
+    } finally {
+      clearStoredSession();
+    }
   },
-  async getDoctorVerificationStatus() {
-    throw new BackendIntegrationPendingError("Doctor verification status", "Phase 3");
+
+  async updateProfile(payload: { fullName?: string; phone?: string }): Promise<void> {
+    await apiRequest("/api/v1/users/me/profile", {
+      method: "PATCH",
+      body: JSON.stringify({
+        full_name: payload.fullName,
+        phone: payload.phone,
+      }),
+    });
   },
-  async verifyAdminMfa() {
-    throw new BackendIntegrationPendingError("Administrator MFA verification", "Phase 3");
+
+  async getInstitutionApprovalStatus(): Promise<InstitutionApprovalStatusApi> {
+    const summary = await apiRequest<AuthenticatedUserSummary>("/api/v1/auth/session");
+    return summary.institution?.approval_status ?? "PENDING_REVIEW";
+  },
+
+  async getDoctorVerificationStatus(): Promise<DoctorVerificationRecord> {
+    const summary = await apiRequest<AuthenticatedUserSummary>("/api/v1/auth/session");
+    return {
+      status: summary.doctor_profile?.verification_status ?? "PENDING_VERIFICATION",
+      medicalRegistrationNumber: summary.doctor_profile?.medical_registration_number,
+      registeringCouncil: summary.doctor_profile?.registering_council,
+    };
   },
 };

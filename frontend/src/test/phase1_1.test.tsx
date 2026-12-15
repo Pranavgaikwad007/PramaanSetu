@@ -100,6 +100,9 @@ describe("PramaanSetu Phase 1.1 Separate Portals & Auth Suite", () => {
     fireEvent.change(screen.getByLabelText("Password"), {
       target: { value: "StrongPass1" },
     });
+    fireEvent.change(screen.getByLabelText(/Authenticator MFA Code/i), {
+      target: { value: "123" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
     expect(
       await screen.findByText(/Enter a valid 6-digit authenticator MFA code/i),

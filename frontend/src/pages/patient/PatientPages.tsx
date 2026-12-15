@@ -18,8 +18,17 @@ import {
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
+import { useOptionalAuth } from "@/app/useAuth";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { ActivityTimeline } from "@/components/shared/ActivityTimeline";
+import {
+  PatientAccessRequestsLive,
+  PatientActivityLive,
+  PatientDashboardLive,
+  PatientReportDetailLive,
+  PatientReportsLive,
+  PatientSharedLive,
+} from "@/pages/patient/PatientLiveViews";
 import { DataTable, type ColumnDef } from "@/components/shared/DataTable";
 import { DocumentPreviewModal } from "@/components/shared/DocumentPreviewModal";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -55,6 +64,14 @@ const shareFormSchema = z.object({
 type ShareFormValues = z.infer<typeof shareFormSchema>;
 
 export function PatientDashboardPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <PatientDashboardLive user={auth.user} />;
+  }
+  return <PatientDashboardFixture />;
+}
+
+function PatientDashboardFixture() {
   const activeUser = DEV_USERS.PATIENT;
   const reports = getPatientReports();
   const grants = getSharingGrants();
@@ -198,6 +215,14 @@ export function PatientDashboardPage() {
 }
 
 export function PatientReportsPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <PatientReportsLive />;
+  }
+  return <PatientReportsFixture />;
+}
+
+function PatientReportsFixture() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const reports = getPatientReports();
@@ -442,6 +467,14 @@ export function PatientReportsPage() {
 }
 
 export function PatientReportDetailPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <PatientReportDetailLive />;
+  }
+  return <PatientReportDetailFixture />;
+}
+
+function PatientReportDetailFixture() {
   const { reportId } = useParams();
   const { showToast } = useToast();
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -596,6 +629,14 @@ export function PatientReportDetailPage() {
 }
 
 export function PatientSharedPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <PatientSharedLive />;
+  }
+  return <PatientSharedFixture />;
+}
+
+function PatientSharedFixture() {
   const [searchParams] = useSearchParams();
   const { showToast } = useToast();
   const reports = getPatientReports();
@@ -877,6 +918,14 @@ export function PatientSharedPage() {
 }
 
 export function PatientAccessRequestsPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <PatientAccessRequestsLive />;
+  }
+  return <PatientAccessRequestsFixture />;
+}
+
+function PatientAccessRequestsFixture() {
   const { showToast } = useToast();
   const [requests, setRequests] = useState<AccessRequest[]>(getAccessRequests);
 
@@ -961,6 +1010,10 @@ export function PatientAccessRequestsPage() {
 }
 
 export function PatientActivityPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <PatientActivityLive />;
+  }
   const events = getAuditEvents();
 
   return (

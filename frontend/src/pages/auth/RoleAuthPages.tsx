@@ -12,6 +12,7 @@ import {
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { z } from "zod";
+import { useOptionalAuth } from "@/app/useAuth";
 import { FileDropzone } from "@/components/shared/FileDropzone";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/FormControls";
@@ -22,6 +23,7 @@ import {
   RoleForgotPasswordForm,
   RoleLoginForm,
 } from "@/pages/auth/RoleAuthComponents";
+import { BackendIntegrationPendingError } from "@/services/apiClient";
 import { authService } from "@/services/authService";
 
 /* ============================================================================
@@ -77,7 +79,9 @@ export function PatientLoginPage() {
 
 export function PatientRegisterPage() {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const { showToast } = useToast();
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -88,22 +92,47 @@ export function PatientRegisterPage() {
   });
 
   const onSubmit = async (values: z.infer<typeof patientRegisterSchema>) => {
+    setSubmitError(null);
     try {
-      await authService.register({
+      const session = await authService.registerPatient({
         fullName: values.fullName,
         email: values.email,
-        mobileNumber: values.mobileNumber,
+        phone: values.mobileNumber,
         password: values.password,
-        intendedOnboardingRole: "PATIENT",
       });
-    } catch {
+      auth?.setAuthSession(session);
+      if (session.requires_email_verification) {
+        showToast({
+          variant: "info",
+          title: "Confirm your email address",
+          description: session.message,
+        });
+        navigate("/auth/verify-email");
+        return;
+      }
       showToast({
-        variant: "info",
-        title: "Patient registration UI validated (Phase 3 pending)",
-        description:
-          "Email verification dispatch via Supabase Auth will activate in Phase 3.",
+        variant: "success",
+        title: "Patient account created",
+        description: session.message,
       });
-      navigate("/auth/verify-email");
+      navigate(session.user.redirect_path || "/patient/dashboard", { replace: true });
+    } catch (err) {
+      if (err instanceof BackendIntegrationPendingError) {
+        showToast({
+          variant: "info",
+          title: "Backend API URL not configured",
+          description: err.message,
+        });
+        return;
+      }
+      const msg =
+        err instanceof Error ? err.message : "Unable to register patient account.";
+      setSubmitError(msg);
+      showToast({
+        variant: "error",
+        title: "Registration failed",
+        description: msg,
+      });
     }
   };
 
@@ -215,13 +244,22 @@ export function PatientRegisterPage() {
           </p>
         ) : null}
 
+        {submitError ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800"
+          >
+            {submitError}
+          </p>
+        ) : null}
+
         <Button
           type="submit"
           variant="primary"
           className="w-full"
           disabled={isSubmitting}
         >
-          Create Patient Account
+          {isSubmitting ? "Creating Account..." : "Create Patient Account"}
         </Button>
 
         <p className="text-center text-xs text-charcoal/75">
@@ -322,7 +360,9 @@ export function DoctorLoginPage() {
 
 export function DoctorRegisterPage() {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const { showToast } = useToast();
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -333,22 +373,51 @@ export function DoctorRegisterPage() {
   });
 
   const onSubmit = async (values: z.infer<typeof doctorRegisterSchema>) => {
+    setSubmitError(null);
     try {
-      await authService.register({
+      const session = await authService.registerDoctor({
         fullName: values.fullName,
         email: values.professionalEmail,
-        mobileNumber: values.mobileNumber,
+        phone: values.mobileNumber,
+        medicalRegistrationNumber: values.medicalRegistrationNumber,
+        registeringCouncil: values.registeringCouncil,
+        specialization: values.specialization,
+        affiliatedInstitutionName: values.affiliatedInstitution,
         password: values.password,
-        intendedOnboardingRole: "DOCTOR",
       });
-    } catch {
+      auth?.setAuthSession(session);
+      if (session.requires_email_verification) {
+        showToast({
+          variant: "info",
+          title: "Doctor registration submitted",
+          description: session.message,
+        });
+        navigate("/doctor/pending-verification");
+        return;
+      }
       showToast({
-        variant: "info",
-        title: "Doctor registration UI validated (Phase 3 pending)",
-        description:
-          "Professional credential verification is required before accessing patient reports.",
+        variant: "success",
+        title: "Doctor onboarding recorded",
+        description: session.message,
       });
-      navigate("/doctor/pending-verification");
+      navigate(session.user.redirect_path || "/doctor/dashboard", { replace: true });
+    } catch (err) {
+      if (err instanceof BackendIntegrationPendingError) {
+        showToast({
+          variant: "info",
+          title: "Backend API URL not configured",
+          description: err.message,
+        });
+        return;
+      }
+      const msg =
+        err instanceof Error ? err.message : "Unable to register doctor account.";
+      setSubmitError(msg);
+      showToast({
+        variant: "error",
+        title: "Doctor registration failed",
+        description: msg,
+      });
     }
   };
 
@@ -519,13 +588,22 @@ export function DoctorRegisterPage() {
           </p>
         ) : null}
 
+        {submitError ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800"
+          >
+            {submitError}
+          </p>
+        ) : null}
+
         <Button
           type="submit"
           variant="primary"
           className="w-full"
           disabled={isSubmitting}
         >
-          Submit Doctor Registration
+          {isSubmitting ? "Submitting..." : "Submit Doctor Registration"}
         </Button>
 
         <p className="text-center text-xs text-charcoal/75">
@@ -696,8 +774,12 @@ export function InstitutionLoginPage() {
 }
 
 export function InstitutionRegisterPage() {
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const { showToast } = useToast();
   const [step, setStep] = useState(1);
+  const [isSubmittingInst, setIsSubmittingInst] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [regCertificateFile, setRegCertificateFile] = useState<File | null>(null);
   const [licenseDocFile, setLicenseDocFile] = useState<File | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
@@ -753,22 +835,56 @@ export function InstitutionRegisterPage() {
       const ok = await trigger(["password", "confirmPassword", "acceptTerms"]);
       if (!ok) return;
       const values = getValues();
+      setSubmitError(null);
+      setIsSubmittingInst(true);
       try {
-        await authService.register({
-          fullName: values.repFullName,
-          email: values.repEmail,
-          mobileNumber: values.repContactNumber,
+        const session = await authService.registerInstitution({
+          institutionName: values.institutionName,
+          institutionType: values.institutionType,
+          officialEmail: values.officialEmail,
+          contactNumber: values.contactNumber,
+          registrationNumber: values.registrationNumber,
+          addressSummary: values.address,
+          representativeName: values.repFullName,
+          representativeDesignation: values.repDesignation,
+          representativeEmail: values.repEmail,
+          representativePhone: values.repContactNumber,
           password: values.password,
-          intendedOnboardingRole: "INSTITUTION_REP",
         });
-      } catch {
+        auth?.setAuthSession(session);
         showToast({
-          variant: "info",
-          title: "Institution onboarding submitted (Phase 3 pending)",
-          description:
-            "Application remains in Pending Approval until reviewed by a Super Administrator.",
+          variant: "success",
+          title: "Institution onboarding submitted",
+          description: session.message,
         });
+        if (!session.requires_email_verification && session.access_token) {
+          navigate(session.user.redirect_path || "/institution/dashboard", {
+            replace: true,
+          });
+          return;
+        }
         setStep(5);
+      } catch (err) {
+        if (err instanceof BackendIntegrationPendingError) {
+          showToast({
+            variant: "info",
+            title: "Backend API URL not configured",
+            description: err.message,
+          });
+          return;
+        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Unable to complete institution registration.";
+        setSubmitError(msg);
+        showToast({
+          variant: "error",
+          title: "Institution registration failed",
+          description: msg,
+        });
+      } finally {
+        setIsSubmittingInst(false);
       }
     }
   };
@@ -1134,17 +1250,30 @@ export function InstitutionRegisterPage() {
           </div>
         ) : null}
 
+        {submitError ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800"
+          >
+            {submitError}
+          </p>
+        ) : null}
+
         {step < 5 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-navy/10 pt-5">
             <Button
               variant="outline"
-              disabled={step === 1}
+              disabled={step === 1 || isSubmittingInst}
               onClick={() => setStep((s) => Math.max(1, s - 1))}
             >
               Previous Step
             </Button>
-            <Button variant="royal" onClick={handleNext}>
-              {step === 4 ? "Submit Onboarding Application" : "Continue"}
+            <Button variant="royal" disabled={isSubmittingInst} onClick={handleNext}>
+              {isSubmittingInst
+                ? "Submitting..."
+                : step === 4
+                  ? "Submit Onboarding Application"
+                  : "Continue"}
             </Button>
           </div>
         ) : null}
@@ -1269,14 +1398,15 @@ export function AdminLoginPage() {
     >
       <RoleLoginForm
         heading="Administrator Sign In"
-        subheading="Authorized governance operators only. Mandatory MFA is required when Phase 3 authentication is active."
+        subheading="Authorized governance operators only. Administrator permissions are enforced server-side via PostgreSQL SUPER_ADMIN role verification."
         emailLabel="Governance Email Address"
-        emailPlaceholder="admin@organization.org"
+        emailPlaceholder="admin@pramaansetu.com"
         backTo="/"
         backLabel="Back to Home"
         requireMfa
+        portalHint="admin"
         targetDashboardHint="/admin/dashboard"
-        extraNotice="Security Notice: A separate login URL is not a security control. All administrator privileges, MFA checks, and RBAC rules are enforced server-side in Phase 3. No hardcoded credentials or bypasses exist."
+        extraNotice="Security Notice: A separate login URL is not a security control. All administrator privileges and RBAC rules are enforced server-side. Provisioned accounts with enrolled TOTP may also enter their 6-digit code."
       />
       <p className="mt-4 flex items-center gap-1.5 text-[11px] text-charcoal/65">
         <Lock className="h-3.5 w-3.5 text-navy" aria-hidden="true" />

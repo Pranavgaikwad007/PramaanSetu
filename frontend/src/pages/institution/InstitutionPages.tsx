@@ -15,7 +15,17 @@ import {
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
+import { useOptionalAuth } from "@/app/useAuth";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
+import {
+  InstitutionDashboardLive,
+  InstitutionIssueReportLive,
+  InstitutionPatientsLive,
+  InstitutionReportDetailLive,
+  InstitutionReportsLive,
+  InstitutionTeamLive,
+  InstitutionTransactionsLive,
+} from "@/pages/institution/InstitutionLiveViews";
 import { DataTable, type ColumnDef } from "@/components/shared/DataTable";
 import { DocumentPreviewModal } from "@/components/shared/DocumentPreviewModal";
 import { FileDropzone } from "@/components/shared/FileDropzone";
@@ -51,6 +61,14 @@ const issuanceSchema = z.object({
 type IssuanceValues = z.infer<typeof issuanceSchema>;
 
 export function InstitutionDashboardPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionDashboardLive />;
+  }
+  return <InstitutionDashboardFixture />;
+}
+
+function InstitutionDashboardFixture() {
   const institution = getInstitutions()[0];
   const reports = getInstitutionReports();
   const txs = getTransactions();
@@ -174,6 +192,14 @@ export function InstitutionDashboardPage() {
 }
 
 export function InstitutionPatientsPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionPatientsLive />;
+  }
+  return <InstitutionPatientsFixture />;
+}
+
+function InstitutionPatientsFixture() {
   const { showToast } = useToast();
   const reports = getInstitutionReports();
   const [search, setSearch] = useState("");
@@ -350,6 +376,14 @@ export function InstitutionPatientDetailPage() {
 }
 
 export function InstitutionReportsPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionReportsLive />;
+  }
+  return <InstitutionReportsFixture />;
+}
+
+function InstitutionReportsFixture() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const reports = getInstitutionReports();
@@ -476,6 +510,14 @@ export function InstitutionReportsPage() {
 }
 
 export function InstitutionIssueReportPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionIssueReportLive />;
+  }
+  return <InstitutionIssueReportFixture />;
+}
+
+function InstitutionIssueReportFixture() {
   const [step, setStep] = useState(1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [computedSha256, setComputedSha256] = useState<string | null>(null);
@@ -805,6 +847,14 @@ export function InstitutionIssueReportPage() {
 }
 
 export function InstitutionReportDetailPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionReportDetailLive />;
+  }
+  return <InstitutionReportDetailFixture />;
+}
+
+function InstitutionReportDetailFixture() {
   const { reportId } = useParams();
   const { showToast } = useToast();
   const [correctOpen, setCorrectOpen] = useState(false);
@@ -919,6 +969,10 @@ export function InstitutionReportDetailPage() {
 }
 
 export function InstitutionTransactionsPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionTransactionsLive />;
+  }
   const txs = getTransactions();
 
   return (
@@ -941,6 +995,14 @@ export function InstitutionTransactionsPage() {
 }
 
 export function InstitutionTeamPage() {
+  const auth = useOptionalAuth();
+  if (auth?.user) {
+    return <InstitutionTeamLive />;
+  }
+  return <InstitutionTeamFixture />;
+}
+
+function InstitutionTeamFixture() {
   const members = getTeamMembers();
   const { showToast } = useToast();
   const [inviteEmail, setInviteEmail] = useState("");

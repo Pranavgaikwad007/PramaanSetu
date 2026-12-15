@@ -45,14 +45,8 @@ class StorageFoundationService:
 
     def ensure_required_private_buckets(self) -> list[BucketVerificationResult]:
         """Provision or enforce privacy policies for required Supabase buckets."""
-        return [
-            self.client.ensure_private_bucket(spec)
-            for spec in self.required_bucket_specs()
-        ]
+        return [self.client.ensure_private_bucket(spec) for spec in self.required_bucket_specs()]
 
     def verify_required_buckets(self) -> list[BucketVerificationResult]:
         """Inspect required buckets and verify private configuration."""
-        return [
-            self.client.get_bucket(spec.name)
-            for spec in self.required_bucket_specs()
-        ]
+        return [self.client.get_bucket(spec.name) for spec in self.required_bucket_specs()]

@@ -65,10 +65,7 @@ def build_medical_report_object_path(
     """Build deterministic private ciphertext object path for an encrypted report version."""
     if version_number < 1:
         raise ValidationDomainError("Report version number must be >= 1.")
-    return (
-        f"institutions/{institution_id}/reports/{report_id}/"
-        f"v{version_number}/{object_id}.enc"
-    )
+    return f"institutions/{institution_id}/reports/{report_id}/v{version_number}/{object_id}.enc"
 
 
 def build_institution_verification_object_path(
@@ -205,3 +202,92 @@ class SupabaseStorageClient:
                 )
 
         return self.get_bucket(spec.name)
+
+    def upload_object(
+        self,
+        bucket_name: str,
+        object_path: str,
+        data: bytes,
+        *,
+        content_type: str = "application/octet-stream",
+    ) -> None:
+        """Upload ciphertext object bytes into a private Supabase Storage bucket."""
+        base_url, secret_key = self._require_configured()
+        clean_path = object_path.lstrip("/")
+        target = f"{base_url}/storage/v1/object/{bucket_name}/{clean_path}"
+        headers = {
+            "apikey": secret_key,
+            "Authorization": f"Bearer {secret_key}",
+            "Content-Type": content_type,
+            "x-upsert": "false",
+        }
+        try:
+            if self._external_client is not None:
+                resp = self._external_client.post(
+                    target, headers=headers, content=data, timeout=30.0
+                )
+            else:
+                with httpx.Client(timeout=30.0) as client:
+                    resp = client.post(target, headers=headers, content=data)
+        except httpx.HTTPError as exc:
+            raise ServiceUnavailableError(
+                message="Private document storage upload failed.",
+                code="STORAGE_UPLOAD_FAILED",
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise ServiceUnavailableError(
+                message=f"Private document storage rejected upload (HTTP {resp.status_code}).",
+                code="STORAGE_UPLOAD_FAILED",
+            )
+
+    def download_object(self, bucket_name: str, object_path: str) -> bytes:
+        """Retrieve raw ciphertext bytes from a private Supabase Storage bucket."""
+        base_url, secret_key = self._require_configured()
+        clean_path = object_path.lstrip("/")
+        target = f"{base_url}/storage/v1/object/{bucket_name}/{clean_path}"
+        headers = {
+            "apikey": secret_key,
+            "Authorization": f"Bearer {secret_key}",
+        }
+        try:
+            if self._external_client is not None:
+                resp = self._external_client.get(target, headers=headers, timeout=30.0)
+            else:
+                with httpx.Client(timeout=30.0) as client:
+                    resp = client.get(target, headers=headers)
+        except httpx.HTTPError as exc:
+            raise ServiceUnavailableError(
+                message="Private document storage retrieval failed.",
+                code="STORAGE_DOWNLOAD_FAILED",
+            ) from exc
+
+        if resp.status_code == 404:
+            raise ServiceUnavailableError(
+                message="Encrypted medical report object was not found in private storage.",
+                code="STORAGE_OBJECT_MISSING",
+            )
+        if resp.status_code >= 400:
+            raise ServiceUnavailableError(
+                message=f"Private storage retrieval failed (HTTP {resp.status_code}).",
+                code="STORAGE_DOWNLOAD_FAILED",
+            )
+        return resp.content
+
+    def delete_object(self, bucket_name: str, object_path: str) -> None:
+        """Best-effort compensating deletion if report issuance transaction rolls back."""
+        try:
+            base_url, secret_key = self._require_configured()
+            clean_path = object_path.lstrip("/")
+            target = f"{base_url}/storage/v1/object/{bucket_name}/{clean_path}"
+            headers = {
+                "apikey": secret_key,
+                "Authorization": f"Bearer {secret_key}",
+            }
+            if self._external_client is not None:
+                self._external_client.delete(target, headers=headers, timeout=10.0)
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    client.delete(target, headers=headers)
+        except Exception:
+            pass

@@ -255,11 +255,7 @@ def test_pg_constraints_rollbacks_and_immutability_triggers(pg_engine) -> None:
     # report_versions immutable hash overwrite & delete blocked, anchor_status allowed
     with factory() as s:
         with pytest.raises((InternalError, ProgrammingError)):
-            s.execute(
-                text(
-                    "UPDATE public.report_versions SET document_sha256 = repeat('f', 64)"
-                )
-            )
+            s.execute(text("UPDATE public.report_versions SET document_sha256 = repeat('f', 64)"))
             s.commit()
         s.rollback()
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.models  # noqa: F401
@@ -28,6 +29,10 @@ def isolated_settings(tmp_path: Path) -> Settings:
         supabase_url="https://example-project.supabase.co",
         supabase_secret_key="sb_secret_test_only_not_real",
         supabase_publishable_key="sb_publishable_test_only_not_real",
+        document_master_key_id="test-kek-v1",
+        document_envelope_key_b64=base64.b64encode(b"0123456789abcdef0123456789abcdef").decode(
+            "ascii"
+        ),
     )
 
 
@@ -39,6 +44,10 @@ def db_engine(isolated_settings: Settings) -> Generator[Engine, None, None]:
     try:
         yield engine
     finally:
+        if engine.dialect.name == "sqlite":
+            with engine.connect() as conn:
+                conn.execute(text("PRAGMA foreign_keys=OFF"))
+                conn.commit()
         Base.metadata.drop_all(engine)
         engine.dispose()
 

@@ -23,7 +23,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin
-from app.models.enums import AnchorStatus, ReportLifecycleStatus, VersionStatus
+from app.models.enums import (
+    AnchorStatus,
+    ReportAccessEventType,
+    ReportLifecycleStatus,
+    ReportRequestStatus,
+    VersionStatus,
+)
 
 if TYPE_CHECKING:
     from app.models.blockchain import BlockchainTransaction
@@ -204,3 +210,109 @@ class ReportVersion(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         back_populates="report_version",
         foreign_keys="VerificationEvent.report_version_id",
     )
+
+
+class ReportRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Patient-to-institution report issuance request (distinct from doctor access_requests)."""
+
+    __tablename__ = "report_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(report_type)) >= 2",
+            name="report_requests_report_type_min_len",
+        ),
+        CheckConstraint(
+            "status <> 'FULFILLED' OR linked_report_id IS NOT NULL",
+            name="report_requests_fulfilled_requires_report",
+        ),
+        Index(
+            "ix_report_requests_inst_status_created",
+            "institution_id",
+            "status",
+            "created_at",
+        ),
+        Index(
+            "ix_report_requests_patient_status_created",
+            "patient_user_id",
+            "status",
+            "created_at",
+        ),
+    )
+
+    patient_user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("profiles.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    institution_id: Mapped[UUID] = mapped_column(
+        ForeignKey("institutions.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    report_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    test_date: Mapped[date] = mapped_column(Date, nullable=False)
+    reference_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    patient_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[ReportRequestStatus] = mapped_column(
+        Enum(ReportRequestStatus, native_enum=False, length=24, create_constraint=True),
+        nullable=False,
+        default=ReportRequestStatus.PENDING,
+    )
+    status_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    linked_report_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("medical_reports.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    handled_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    handled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    patient: Mapped[Profile] = relationship(foreign_keys=[patient_user_id])
+    institution: Mapped[Institution] = relationship(foreign_keys=[institution_id])
+    linked_report: Mapped[MedicalReport | None] = relationship(foreign_keys=[linked_report_id])
+    handled_by: Mapped[Profile | None] = relationship(foreign_keys=[handled_by_user_id])
+
+
+class ReportAccessEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """Append-oriented telemetry for real medical report views and downloads."""
+
+    __tablename__ = "report_access_events"
+    __table_args__ = (
+        Index(
+            "ix_report_access_events_report_created",
+            "report_id",
+            "created_at",
+        ),
+        Index(
+            "ix_report_access_events_inst_type_created",
+            "institution_id",
+            "event_type",
+            "created_at",
+        ),
+    )
+
+    report_id: Mapped[UUID] = mapped_column(
+        ForeignKey("medical_reports.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    actor_user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("profiles.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    actor_role: Mapped[str] = mapped_column(String(40), nullable=False)
+    institution_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("institutions.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    event_type: Mapped[ReportAccessEventType] = mapped_column(
+        Enum(ReportAccessEventType, native_enum=False, length=20, create_constraint=True),
+        nullable=False,
+    )
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    report: Mapped[MedicalReport] = relationship(foreign_keys=[report_id])
+    actor: Mapped[Profile] = relationship(foreign_keys=[actor_user_id])
+    institution: Mapped[Institution | None] = relationship(foreign_keys=[institution_id])

@@ -10,13 +10,17 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { z } from "zod";
+import { useOptionalAuth } from "@/app/useAuth";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Input, Label } from "@/components/ui/FormControls";
+import { useToast } from "@/components/ui/useToast";
+import { BackendIntegrationPendingError } from "@/services/apiClient";
 import { authService } from "@/services/authService";
+import type { PortalKey } from "@/types/api";
 
 export function RoleAuthLayout({
   roleBadge,
@@ -169,6 +173,7 @@ export function RoleLoginForm({
   backTo = "/sign-in",
   backLabel = "Choose a different portal",
   requireMfa = false,
+  portalHint,
   targetDashboardHint,
   extraNotice,
 }: {
@@ -182,9 +187,13 @@ export function RoleLoginForm({
   backTo?: string;
   backLabel?: string;
   requireMfa?: boolean;
+  portalHint?: PortalKey;
   targetDashboardHint: string;
   extraNotice?: string;
 }) {
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const { showToast } = useToast();
   const [authFeedback, setAuthFeedback] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -199,24 +208,39 @@ export function RoleLoginForm({
   const onSubmit = async (values: LoginFormValues) => {
     setFormError(null);
     setAuthFeedback(null);
-    if (requireMfa && (!values.mfaCode || !/^\d{6}$/.test(values.mfaCode.trim()))) {
+    if (
+      requireMfa &&
+      values.mfaCode &&
+      values.mfaCode.trim().length > 0 &&
+      !/^\d{6}$/.test(values.mfaCode.trim())
+    ) {
       setFormError("Enter a valid 6-digit authenticator MFA code.");
       return;
     }
 
     try {
-      await authService.login({
+      const session = await authService.login({
         email: values.email,
         password: values.password,
         mfaCode: values.mfaCode,
+        expectedPortal: portalHint,
       });
+      auth?.setAuthSession(session);
+      showToast({
+        variant: "success",
+        title: `Welcome, ${session.user.full_name}`,
+        description: `Signed in cleanly to your ${session.user.portal} workspace.`,
+      });
+      navigate(session.user.redirect_path || targetDashboardHint, { replace: true });
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Authentication service integration is pending Phase 3.";
-      setAuthFeedback(
-        `${msg} After Phase 3 verification, authenticated users are routed to ${targetDashboardHint} based on their verified server-side role.`,
+      if (err instanceof BackendIntegrationPendingError) {
+        setAuthFeedback(
+          `${err.message} Configure VITE_API_BASE_URL to connect your PramaanSetu backend.`,
+        );
+        return;
+      }
+      setFormError(
+        err instanceof Error ? err.message : "Unable to sign in with those credentials.",
       );
     }
   };
@@ -254,13 +278,13 @@ export function RoleLoginForm({
         {requireMfa ? (
           <div>
             <Label htmlFor="admin-mfa-code">
-              Authenticator MFA Code (Required in Phase 3)
+              Authenticator MFA Code (Optional unless TOTP enrolled)
             </Label>
             <Input
               id="admin-mfa-code"
               inputMode="numeric"
               maxLength={6}
-              placeholder="6-digit verification code"
+              placeholder="6-digit code if MFA is enrolled"
               className="mt-1.5 font-mono tracking-widest"
               {...register("mfaCode")}
             />
@@ -355,10 +379,12 @@ export function RoleForgotPasswordForm({
   const onSubmit = async (values: z.infer<typeof forgotSchema>) => {
     try {
       await authService.requestPasswordRecovery(values.email);
+      setStatusMessage(
+        `If ${values.email} matches a registered account, password recovery instructions have been dispatched.`,
+      );
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Password recovery requires Phase 3.";
-      setStatusMessage(`Recovery request prepared for ${values.email}. ${msg}`);
+      const msg = err instanceof Error ? err.message : "Password recovery unavailable.";
+      setStatusMessage(msg);
     }
   };
 

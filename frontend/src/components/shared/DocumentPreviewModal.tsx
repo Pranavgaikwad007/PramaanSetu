@@ -70,11 +70,23 @@ export function DocumentPreviewModal({
             />
           </div>
         ) : objectUrl && isPdf ? (
-          <iframe
-            src={objectUrl}
-            title={title}
-            className="h-[60vh] w-full rounded-2xl border border-navy/10"
-          />
+          <div className="space-y-2">
+            <iframe
+              src={objectUrl}
+              title={title}
+              className="h-[60vh] w-full rounded-2xl border border-navy/10"
+            />
+            <div className="flex justify-end">
+              <a
+                href={objectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-royal hover:underline"
+              >
+                Open decrypted PDF in new tab
+              </a>
+            </div>
+          </div>
         ) : (
           <div className="rounded-2xl border border-navy/10 bg-cloud p-6 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-periwinkle/35 text-navy">

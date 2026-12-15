@@ -1,15 +1,27 @@
 """Environment-driven application settings for PramaanSetu."""
 
 from functools import lru_cache
-from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse, urlunparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
+    "http://127.0.0.1:5173",
     "https://pramaansetu-frontend.vercel.app",
 ]
+
+
+def _normalize_cert_path(raw_cert: str | None) -> str | None:
+    """Normalize local TLS root certificate paths cleanly across Windows and POSIX."""
+    if not raw_cert:
+        return None
+    cleaned = raw_cert.strip().strip('"').strip("'")
+    if not cleaned:
+        return None
+    return Path(cleaned).expanduser().as_posix()
 
 
 def normalize_postgres_url(
@@ -17,7 +29,7 @@ def normalize_postgres_url(
     ssl_mode: str = "require",
     ssl_root_cert: str | None = None,
 ) -> str | None:
-    """Normalize PostgreSQL URIs to SQLAlchemy + psycopg 3 with TLS defaults."""
+    """Normalize PostgreSQL URIs to SQLAlchemy + psycopg 3 with explicit TLS options."""
     if not raw_url:
         return None
 
@@ -38,10 +50,12 @@ def normalize_postgres_url(
     host = (parsed.hostname or "").lower()
     is_local_host = host in {"localhost", "127.0.0.1", "::1"}
 
-    if "sslmode" not in query and not is_local_host:
-        query["sslmode"] = [ssl_mode or "require"]
-    if ssl_root_cert and "sslrootcert" not in query and not is_local_host:
-        query["sslrootcert"] = [ssl_root_cert]
+    if not is_local_host:
+        if "sslmode" not in query:
+            query["sslmode"] = [ssl_mode or "require"]
+        normalized_cert = _normalize_cert_path(ssl_root_cert)
+        if normalized_cert and "sslrootcert" not in query:
+            query["sslrootcert"] = [normalized_cert]
 
     normalized_query = urlencode(query, doseq=True, quote_via=quote)
     return urlunparse(parsed._replace(query=normalized_query))
@@ -63,7 +77,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     cors_origins: list[str] = Field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
 
-    # Database (Phase 2+: Supabase PostgreSQL via Session Pooler / TLS)
+    # Database:
+    # - DATABASE_URL: restricted runtime credentials (never reads MIGRATION_DATABASE_URL)
+    # - MIGRATION_DATABASE_URL: privileged schema migration connection (Alembic only)
     database_url: str | None = None
     migration_database_url: str | None = None
     database_ssl_mode: str = "require"
@@ -82,8 +98,14 @@ class Settings(BaseSettings):
     supabase_anon_key: str | None = None
     supabase_service_role_key: str | None = None
     supabase_jwt_secret: str | None = None
+    supabase_auto_confirm_registration: bool = True
+    supabase_jwks_cache_ttl_seconds: int = 300
     supabase_reports_bucket: str = "medical-reports"
     supabase_verification_bucket: str = "institution-verification"
+
+    # Envelope encryption (Phase 4 / Sprint 2)
+    document_master_key_id: str | None = None
+    document_envelope_key_b64: str | None = None
 
     # Blockchain (Phase 5+)
     blockchain_rpc_url: str | None = None
@@ -115,6 +137,10 @@ class Settings(BaseSettings):
         required = "https://pramaansetu-frontend.vercel.app"
         if required not in origins:
             origins.append(required)
+        if self.environment.lower() in {"development", "test"}:
+            for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+                if dev_origin not in origins:
+                    origins.append(dev_origin)
         return origins
 
     @property
@@ -129,7 +155,7 @@ class Settings(BaseSettings):
 
     @property
     def sqlalchemy_database_url(self) -> str | None:
-        """Normalize runtime DATABASE_URL for SQLAlchemy 2.0 + psycopg."""
+        """Normalize runtime DATABASE_URL strictly without falling back to migration credentials."""
         return normalize_postgres_url(
             self.database_url,
             ssl_mode=self.database_ssl_mode,
@@ -138,17 +164,33 @@ class Settings(BaseSettings):
 
     @property
     def effective_migration_database_url(self) -> str | None:
-        """Return MIGRATION_DATABASE_URL, falling back to runtime DATABASE_URL in development."""
-        target = self.migration_database_url or self.database_url
+        """Resolve Alembic URI; require explicit MIGRATION_DATABASE_URL outside dev/test."""
+        if self.migration_database_url and self.migration_database_url.strip():
+            return normalize_postgres_url(
+                self.migration_database_url,
+                ssl_mode=self.database_ssl_mode,
+                ssl_root_cert=self.database_ssl_root_cert,
+            )
+
+        if self.environment.lower() not in {"development", "test"}:
+            return None
+
         return normalize_postgres_url(
-            target,
+            self.database_url,
             ssl_mode=self.database_ssl_mode,
             ssl_root_cert=self.database_ssl_root_cert,
         )
 
     @property
+    def has_separate_migration_url(self) -> bool:
+        """Return True when MIGRATION_DATABASE_URL is configured independently from DATABASE_URL."""
+        mig = (self.migration_database_url or "").strip()
+        run = (self.database_url or "").strip()
+        return bool(mig and mig != run)
+
+    @property
     def configured_ssl_verification_tier(self) -> str:
-        """Describe TLS verification strength without claiming unverified server identity."""
+        """Describe TLS verification strength accurately based on sslmode and CA presence."""
         url = self.sqlalchemy_database_url
         if not url:
             return "unconfigured"
@@ -157,9 +199,13 @@ class Settings(BaseSettings):
         parsed = urlparse(url)
         query = parse_qs(parsed.query)
         mode = (query.get("sslmode", [self.database_ssl_mode]) or ["require"])[0]
-        if mode in {"verify-ca", "verify-full"} and "sslrootcert" in query:
-            return f"tls_verified_identity ({mode})"
         if mode in {"verify-ca", "verify-full"}:
+            cert_values = query.get("sslrootcert") or []
+            if cert_values:
+                cert_path = Path(unquote(cert_values[0]))
+                if cert_path.is_file():
+                    return f"tls_verified_identity ({mode})"
+                return f"tls_ca_file_missing ({mode})"
             return f"tls_requested_ca_bundle_unverified ({mode})"
         if mode in {"require", "allow", "prefer"}:
             return f"tls_encrypted_transport_only ({mode})"

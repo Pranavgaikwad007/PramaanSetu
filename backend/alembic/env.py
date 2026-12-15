@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from logging.config import fileConfig
 
 from alembic import context
@@ -12,6 +13,7 @@ from app.core.config import get_settings, normalize_postgres_url
 from app.models.base import Base
 
 config = context.config
+logger = logging.getLogger("alembic.env")
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -20,7 +22,7 @@ target_metadata = Base.metadata
 
 
 def _resolve_migration_url() -> str:
-    """Resolve explicit Alembic URL override or application MIGRATION_DATABASE_URL/DATABASE_URL."""
+    """Resolve explicit Alembic URL override or MIGRATION_DATABASE_URL (no silent prod fallback)."""
     configured = config.get_main_option("sqlalchemy.url")
     if configured and "pramaansetu_placeholder" not in configured:
         normalized = normalize_postgres_url(configured)
@@ -28,15 +30,34 @@ def _resolve_migration_url() -> str:
             return normalized
 
     settings = get_settings()
+    if settings.migration_database_url and settings.migration_database_url.strip():
+        resolved = settings.effective_migration_database_url
+        if resolved:
+            return resolved
+
+    if settings.environment.lower() not in {"development", "test"}:
+        raise RuntimeError(
+            "MIGRATION_DATABASE_URL must be configured explicitly outside development/test."
+        )
+
     if settings.effective_migration_database_url:
+        logger.warning(
+            "MIGRATION_DATABASE_URL is not set; using development DATABASE_URL fallback."
+        )
         return settings.effective_migration_database_url
 
     raise RuntimeError(
-        "Database migration URL is not configured. Set MIGRATION_DATABASE_URL or DATABASE_URL."
+        "Database migration URL is not configured. Set MIGRATION_DATABASE_URL."
     )
 
 
-def include_object(object_: object, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:
+def include_object(
+    object_: object,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: object,
+) -> bool:
     """Restrict Alembic autogenerate strictly to the public application schema."""
     schema = getattr(object_, "schema", None)
     if type_ == "table" and schema not in (None, "public"):

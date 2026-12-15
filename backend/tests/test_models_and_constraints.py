@@ -90,6 +90,8 @@ def test_all_16_domain_tables_and_relationships(db_session: Session) -> None:
         "verification_events",
         "notifications",
         "audit_events",
+        "report_requests",
+        "report_access_events",
     }
     assert set(Base.metadata.tables.keys()) == expected_tables
 

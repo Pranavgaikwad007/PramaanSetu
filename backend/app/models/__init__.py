@@ -10,7 +10,12 @@ from app.models.institutions import (
     PatientAssociation,
 )
 from app.models.monitoring import AuditEvent, Notification, VerificationEvent
-from app.models.reports import MedicalReport, ReportVersion
+from app.models.reports import (
+    MedicalReport,
+    ReportAccessEvent,
+    ReportRequest,
+    ReportVersion,
+)
 from app.models.sharing import AccessRequest, SharingGrant
 
 __all__ = [
@@ -27,6 +32,8 @@ __all__ = [
     "PatientAssociation",
     "PatientProfile",
     "Profile",
+    "ReportAccessEvent",
+    "ReportRequest",
     "ReportVersion",
     "SharingGrant",
     "UserRole",
