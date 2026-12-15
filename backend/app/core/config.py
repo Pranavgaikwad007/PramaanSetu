@@ -21,7 +21,7 @@ def _normalize_cert_path(raw_cert: str | None) -> str | None:
     cleaned = raw_cert.strip().strip('"').strip("'")
     if not cleaned:
         return None
-    return Path(cleaned).expanduser().as_posix()
+    return Path(cleaned.replace("\\", "/")).expanduser().as_posix()
 
 
 def normalize_postgres_url(
